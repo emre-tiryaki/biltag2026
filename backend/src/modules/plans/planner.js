@@ -8,6 +8,8 @@ const DEFAULT_DIFFICULTY = 2;
 const DIFFICULTY_STEP = { kolay: 1, uygun: 0, zor: -1 };
 
 const clampDifficulty = (n) => Math.min(3, Math.max(1, n));
+// Most days one non-goal domain may take: the 3 non-goal days spread over the other domains.
+const maxOtherDays = (others) => Math.ceil((PLAN_LENGTH - MIN_GOAL_DAYS) / others.length);
 const isDay = (day, allowed) => day !== null && typeof day === 'object'
   && allowed.includes(day.domain)
   && [1, 2, 3].includes(day.difficulty)
@@ -25,6 +27,9 @@ export function planProblem(days, rules) {
   if (missing.length) return `goal missing: ${missing.join(', ')}`;
   if (targets.length && days.filter((day) => targets.includes(day.domain)).length < MIN_GOAL_DAYS)
     return `goals on fewer than ${MIN_GOAL_DAYS} days`;
+  const others = allowed.filter((domain) => !targets.includes(domain));
+  const crowded = targets.length ? others.filter((o) => days.filter((day) => day.domain === o).length > maxOtherDays(others)) : [];
+  if (crowded.length) return `non-goal domain on too many days: ${crowded.join(', ')}`;
   return null;
 }
 
@@ -48,9 +53,11 @@ export function fallbackPlan({ allowed, targets }, feedback) {
 // The goal rule spelled out per case: with one goal and no repeats, the goal days are forced.
 function goalRule(allowed, targets) {
   if (!targets.length) return 'Hedef seçilmemiş: alanları dengeli dağıt.';
+  const others = allowed.filter((domain) => !targets.includes(domain));
+  const spread = others.length ? ` Hedef dışı bir alan en fazla ${maxOtherDays(others)} gün olabilir.` : '';
   if (targets.length === 1 && allowed.length > 1)
-    return `"${targets[0]}" 1., 3., 5. ve 7. günlerde olmalı (7 günün 4'ü); 2., 4. ve 6. günlere diğer alanlardan koy.`;
-  return `Her hedef en az bir kez yer almalı; hedef alanlarındaki günler toplamda en az ${MIN_GOAL_DAYS} olmalı.`;
+    return `"${targets[0]}" 1., 3., 5. ve 7. günlerde olmalı (7 günün 4'ü); 2., 4. ve 6. günlere diğer alanlardan koy.${spread}`;
+  return `Her hedef en az bir kez yer almalı; hedef alanlarındaki günler toplamda en az ${MIN_GOAL_DAYS} olmalı.${spread}`;
 }
 
 // input: what Gemini may see about the child. Never add the name, birth date or disability.

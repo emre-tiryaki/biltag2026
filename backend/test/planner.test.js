@@ -18,6 +18,8 @@ test('planProblem accepts a plan that follows every rule', () => {
   assert.equal(planProblem(plan(LANG, GROSS, LANG, COG, GROSS, LANG, COG), rules), null);
   // no goals: any allowed domain, no minimum
   assert.equal(planProblem(plan(COG, LANG, COG, GROSS, COG, LANG, COG), { allowed: [COG, LANG, GROSS], targets: [] }), null);
+  // one other domain: it may fill all 3 non-goal days
+  assert.equal(planProblem(plan(LANG, COG, LANG, COG, LANG, COG, LANG), { allowed: [COG, LANG], targets: [LANG] }), null);
   // one usable domain: repeating it is the only option
   assert.equal(planProblem(plan(GROSS, GROSS, GROSS, GROSS, GROSS, GROSS, GROSS), { allowed: [GROSS], targets: [] }), null);
 });
@@ -43,6 +45,10 @@ test('planProblem rejects plans that break a rule', () => {
     'null day': valid.map((d, i) => (i ? d : null)),
   };
   for (const [name, days] of Object.entries(broken)) assert.ok(planProblem(days, rules), name);
+  // three other domains: the non-goal days must spread over them (one goal pushed aside, #39)
+  const spread = { allowed: [COG, LANG, GROSS, SELF], targets: [LANG] };
+  assert.match(planProblem(plan(LANG, GROSS, LANG, COG, LANG, GROSS, LANG), spread), /non-goal domain/);
+  assert.equal(planProblem(plan(LANG, GROSS, LANG, COG, LANG, SELF, LANG), spread), null);
 });
 
 test('fallbackPlan follows the rules for every shape of goals and domains', () => {
