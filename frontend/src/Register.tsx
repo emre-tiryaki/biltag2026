@@ -19,6 +19,7 @@ const MINUTES_PER_HOUR = 60;
 const errorText: Record<number, string> = {
   400: 'Bilgilerden biri eksik ya da hatalı. Geri dönüp kontrol eder misin?',
   409: 'Bu e-posta (ya da eşinin e-postası) zaten kayıtlı. Başka bir adres dener misin?',
+  429: 'Çok fazla kayıt denemesi yaptın. Bir dakika bekleyip tekrar dene.',
 };
 
 const errorLine = (message?: string) => message && <span className="duo-error">{message}</span>;
@@ -347,8 +348,8 @@ export default function Register({ onSignedIn, onClose }: { onSignedIn: (email: 
         })),
       }),
     });
-    const data = await res.json();
     if (!res.ok) return errorText[res.status] ?? 'Bir şeyler ters gitti. Birazdan tekrar dener misin?';
+    const data = await res.json();
     onSignedIn(data.email);
   }
 

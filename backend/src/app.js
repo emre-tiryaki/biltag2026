@@ -17,8 +17,11 @@ const MODULES = [catalogRoutes, developmentRoutes, authRoutes, childrenRoutes, p
 
 // db: a pg Pool (or a stand-in with query/connect); now: injectable clock for tests;
 // gemini: prompt => reply text, replaced in tests so they never call the real API.
-export function buildApp({ db, jwtSecret, secureCookies = false, logger = false, now = () => new Date(), gemini = generateText }) {
-  const app = Fastify({ logger });
+export function buildApp({
+  db, jwtSecret, secureCookies = false, logger = false,
+  now = () => new Date(), gemini = generateText, trustProxy = false,
+}) {
+  const app = Fastify({ logger, trustProxy });
   app.decorate('db', db);
   // the product's calendar day, used to determine children's ages
   app.decorate('today', () => istanbulDate(now()));

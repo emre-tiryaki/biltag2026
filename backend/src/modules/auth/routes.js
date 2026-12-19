@@ -1,3 +1,4 @@
+import rateLimit from '@fastify/rate-limit';
 import { authenticate, checkApiWrite, endSession, startSession } from '../../shared/auth.js';
 import { badRequest } from '../../shared/errors.js';
 import { credentials, registration } from './schemas.js';
@@ -8,9 +9,12 @@ export default async function authRoutes(app) {
     reply.header('Cache-Control', 'no-store');
     checkApiWrite(req);
   });
+  await app.register(rateLimit, { global: false });
+  const authLimit = { rateLimit: { max: 5, timeWindow: '1 minute' } };
 
   app.post('/register', {
     schema: registration,
+    config: authLimit,
     async preValidation(req) {
       // Check the submitted type before schema validation can coerce values such as null to 0.
       if (typeof req.body?.dailyMinutes !== 'number') {
@@ -23,7 +27,7 @@ export default async function authRoutes(app) {
     return reply.code(201).send(identity);
   });
 
-  app.post('/login', { schema: credentials }, async (req, reply) =>
+  app.post('/login', { schema: credentials, config: authLimit }, async (req, reply) =>
     startSession(req, reply, (session) => service.login(app.db, req.body, session)));
 
   app.post('/logout', endSession);
