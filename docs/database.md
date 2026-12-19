@@ -189,7 +189,7 @@ Birincil anahtar `(child_id, interest_id)`.
 
 ### `activities`
 
-**Amaç:** Haftalık planın etkinlik havuzu. `005_seed_activities.sql` ile eklenen, `006_complete_activity_catalog.sql` ile tamamlanan ve `007_widen_activity_ages.sql` ile basit etkinlikleri 2 yaşa açılan katalog, 2–6 yaş için altı gelişim alanının her birinde altı etkinlik içerir. Zorluk seviyeleri 1–3 arasındadır. Öz bakım etkinliklerinin ev malzemeleri de kayıt ekranında seçilebilir. Katalog değişiklikleri yeni bir migration ile yapılır.
+**Amaç:** Haftalık planın etkinlik havuzu. `005_seed_activities.sql` ile eklenen, `006_complete_activity_catalog.sql` ile tamamlanan, `007_widen_activity_ages.sql` ile basit etkinlikleri 2 yaşa açılan ve `008_expand_activity_catalog.sql` ile 0–12 yaşa genişletilen katalog, altı gelişim alanının her birinde en az on iki etkinlik içerir. Her alanda malzeme gerektirmeyen ve bütün engel durumlarına (Diğer dahil) uyarlama notuyla uygun işaretlenmiş iki etkinlik vardır; bu sayede hiçbir çocuk için plan etkinliksiz kalmaz. Zorluk seviyeleri 1–3 arasındadır. Öz bakım etkinliklerinin ev malzemeleri de kayıt ekranında seçilebilir. Katalog değişiklikleri yeni bir migration ile yapılır.
 
 | Kolon | Tip | Kısıtlar | Açıklama |
 |---|---|---|---|

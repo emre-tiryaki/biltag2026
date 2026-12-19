@@ -119,25 +119,43 @@ const rate = (headers, id, date, feedback) => app.inject({
   method: 'PUT', url: `/api/children/${id}/weekly-plan/days/${date}/feedback`, headers, payload: { feedback },
 });
 
-test('seed provides six activities per domain for ages 2–6', { skip }, () => {
+test('seed covers every domain and difficulty for ages 0–12', { skip }, () => {
   for (const domain of DEVELOPMENT_GOALS) {
     const own = seed.filter((a) => a.domain === domain);
-    assert.equal(own.length, 6, domain);
+    assert.ok(own.length >= 12, domain);
     assert.ok(new Set(own.map((a) => a.difficulty)).size === 3, `${domain} difficulties`);
-    if (domain !== SELF) {
-      assert.ok(own.some((a) => a.materials.length === 0), `${domain} needs a material-free activity`);
-    }
+    assert.ok(own.some((a) => a.min_age === 0), `${domain} has a baby activity`);
+    assert.ok(own.some((a) => a.max_age >= 10), `${domain} has a school-age activity`);
   }
   for (const a of seed) {
-    assert.ok(a.min_age >= 2 && a.max_age <= 6, a.title);
+    assert.ok(a.min_age >= 0 && a.max_age <= 12, a.title);
     assert.ok(a.materials.every((m) => seed.materialNames.includes(m)), `${a.title} materials`);
     assert.ok(a.interests.every((i) => seed.interestNames.includes(i)), `${a.title} interests`);
-    assert.ok(a.disabilities.every((d) => DISABILITIES.includes(d) && d !== 'Diğer'), `${a.title} disabilities`);
+    assert.ok(a.disabilities.every((d) => DISABILITIES.includes(d)), `${a.title} disabilities`);
+  }
+});
+
+// The plan never fails for lack of an activity: with no materials at home and any disability,
+// every domain still has one.
+test('seed has a material-free activity in every domain for every disability', { skip }, () => {
+  for (const domain of DEVELOPMENT_GOALS) {
+    for (const disability of [null, ...DISABILITIES]) {
+      assert.ok(seed.some((a) => a.domain === domain && a.materials.length === 0
+        && (disability === null || a.disabilities.includes(disability))), `${domain} / ${disability}`);
+    }
   }
 });
 
 test('self-care activities list the household supplies they use', { skip }, () => {
-  assert.deepEqual(Object.fromEntries(seed.filter((a) => a.domain === SELF).map((a) => [a.title, a.materials])), {
+  const supplies = Object.fromEntries(seed.filter((a) => a.domain === SELF).map((a) => [a.title, a.materials]));
+  assert.deepEqual({
+    'El yıkama adımları': supplies['El yıkama adımları'],
+    'Diş fırçalama şarkısı': supplies['Diş fırçalama şarkısı'],
+    'Oyuncakları yerleştir': supplies['Oyuncakları yerleştir'],
+    'Montunu kendin giy': supplies['Montunu kendin giy'],
+    'Sofrayı kurmaya yardım': supplies['Sofrayı kurmaya yardım'],
+    'Giyinme sırası': supplies['Giyinme sırası'],
+  }, {
     'El yıkama adımları': ['Su', 'Sabun', 'El havlusu'],
     'Diş fırçalama şarkısı': ['Diş fırçası', 'Diş macunu'],
     'Oyuncakları yerleştir': ['Oyuncaklar'],
@@ -236,6 +254,7 @@ test('disability: only explicitly suitable activities, with the adaptation note'
   assert.equal(res.json().activity.adaptationNote, 'Hareketi göstererek anlatın.');
 });
 
+// unreachable with the real catalog (see the material-free coverage test); the fixtures lack it
 test('no suitable activity in any domain is a clear error', { skip }, async () => {
   const { owner, ids: [id] } = await family([child({ disability: 'Diğer' })]);
   const res = await getPlan(owner, id);
