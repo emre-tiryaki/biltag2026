@@ -99,7 +99,7 @@ async function family(children) {
   const partner = { ...parent, email: `baba${families}@example.com`, firstName: 'Mehmet' };
   const res = await app.inject({
     method: 'POST', url: '/api/register', payload: {
-      ...owner, role: 'anne', materials: ['Oyun hamuru'], partner,
+      ...owner, role: 'anne', materials: ['Oyun hamuru'], dailyMinutes: 30, partner,
       children: children.map((c) => ({ ...c, interests: c.interests.map(() => music) })),
     },
   });
