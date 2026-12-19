@@ -15,8 +15,16 @@ async function childInFamily(db, childId, familyId) {
   return child;
 }
 
+// The plan covering today, without creating one.
+export async function findPlan({ db, childId, familyId, today }) {
+  await childInFamily(db, childId, familyId);
+  const plan = await plans.findPlanCovering(db, childId, today);
+  if (!plan) throw notFound('No plan for this week');
+  return plan;
+}
+
 // Returns the plan covering today, creating it when there is none.
-export async function currentPlan({ db, childId, familyId, today, ask, log }) {
+export async function currentPlan({ db, childId, familyId, today, checkIn, ask, log }) {
   const child = await childInFamily(db, childId, familyId);
   const existing = await plans.findPlanCovering(db, childId, today);
   if (existing) return existing;
@@ -30,7 +38,7 @@ export async function currentPlan({ db, childId, familyId, today, ask, log }) {
   };
   const feedback = await plans.recentFeedback(db, childId, addDays(today, -FEEDBACK_WINDOW_DAYS));
   // Gemini runs outside the transaction so no pooled connection waits on it
-  const days = await draftPlan({ ask, input: { age, feedback }, rules, log });
+  const days = await draftPlan({ ask, input: { age, feedback, checkIn }, rules, log });
   // a concurrent request for the same child may have inserted first; both then return that plan
   await withTransaction(db, (tx) => plans.insertPlan(tx, { childId, startDate: today, days }));
   return plans.findPlanCovering(db, childId, today);

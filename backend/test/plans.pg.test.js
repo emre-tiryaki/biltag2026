@@ -172,6 +172,24 @@ test('plan: 7 days from today, Gemini sees no name, birth date or disability, on
   assert.equal(next.startDate, '2026-12-26');
 });
 
+test('plan lookup: GET never creates; the check-in reaches Gemini', { skip }, async () => {
+  setToday('2026-12-19');
+  const { owner, ids: [id] } = await family([child({ developmentGoals: [] })]);
+  const find = () => app.inject({ url: `/api/children/${id}/weekly-plan`, headers: owner });
+  assert.equal((await find()).statusCode, 404);
+  prompts.length = 0;
+  replyWith(days([LANG, 2], [GROSS, 2], [LANG, 2], [GROSS, 2], [LANG, 2], [GROSS, 2], [LANG, 2]));
+  const bad = await app.inject({
+    method: 'POST', url: `/api/children/${id}/weekly-plan`, headers: owner, payload: { checkIn: { energy: 'x' } },
+  });
+  assert.equal(bad.statusCode, 400);
+  const checkIn = { energy: 'sakin', preference: 'sohbet ve hikâye', challenge: 'kolay' };
+  const res = await app.inject({ method: 'POST', url: `/api/children/${id}/weekly-plan`, headers: owner, payload: { checkIn } });
+  assert.equal(res.statusCode, 200, res.body);
+  assert.ok(prompts[0].includes('sohbet ve hikâye'));
+  assert.equal((await find()).json().id, res.json().id);
+});
+
 test('activity choice: hard rules, then not done, nearest difficulty, interests; pinned per day', { skip }, async () => {
   setToday('2026-12-19');
   const { owner, partner, ids: [id] } = await family([child({ interests: ['Müzik'], developmentGoals: [LANG, GROSS, SELF] })]);

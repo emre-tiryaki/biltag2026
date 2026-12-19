@@ -54,7 +54,13 @@ function goalRule(allowed, targets) {
 }
 
 // input: what Gemini may see about the child. Never add the name, birth date or disability.
-export function buildPrompt({ age, feedback }, { allowed, targets }) {
+export function buildPrompt({ age, feedback, checkIn }, { allowed, targets }) {
+  const checkInText = checkIn ? `
+Ebeveynin bu haftaki gözlemi:
+- Çocuğun enerjisi: ${checkIn.energy}
+- En çok sevdiği etkinlik türü: ${checkIn.preference}
+- İstenen zorluk: ${checkIn.challenge} (gerekçelerde ve zorluk seçiminde bunu dikkate al)
+` : '';
   return `Okul öncesi bir çocuğun ebeveyni için 7 günlük gelişim planı hazırla.
 Etkinlik önerme ve etkinlik yazma: yalnızca her gün için gelişim alanı, zorluk ve kısa gerekçe belirle.
 
@@ -62,7 +68,7 @@ Etkinlik önerme ve etkinlik yazma: yalnızca her gün için gelişim alanı, zo
 Kullanılabilecek gelişim alanları (yalnızca bunlar): ${JSON.stringify(allowed)}
 Ebeveynin seçtiği hedefler: ${JSON.stringify(targets)}
 Son 14 gündeki ebeveyn geri bildirimleri (kolay / uygun / zor): ${JSON.stringify(feedback)}
-
+${checkInText}
 Kurallar:
 - Tam 7 gün olmalı.
 - Her gün yalnızca yukarıdaki alanlardan birini kullan.
