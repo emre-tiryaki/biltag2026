@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="4 18 60 36">
+  <!-- baby shoe (mary jane), side view: heel left, toe right -->
+  <path d="M10 46C7 36 9 22 20 22C27 22 29 26 31 29C36 33 46 32 53 35C59 37.5 60.5 42 59.5 46Z" fill="#58cc02"/>
+  <ellipse cx="20" cy="24.5" rx="7.5" ry="2.6" fill="#46a302"/>
+  <rect x="14" y="31" width="25" height="5" rx="2.5" fill="#fff"/>
+  <circle cx="35.5" cy="33.5" r="2.4" fill="#ffc800"/>
+  <ellipse cx="51" cy="39.5" rx="4.5" ry="1.8" fill="#fff" opacity=".35"/>
+  <path d="M6 46H62C62 49.5 59.5 52 56 52H12C8.5 52 6 49.5 6 46Z" fill="#58a700"/>
+</svg>

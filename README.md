@@ -1,6 +1,19 @@
 # biltag2026
 
-> Teknoloji yığını henüz kesinleşmedi. Aşağıdaki kurallar yığından bağımsızdır ve her katkıda geçerlidir.
+Yığın: React + TypeScript (Vite) frontend, Fastify backend, PostgreSQL. Hepsi Docker Compose ile çalışır.
+
+## Çalıştırma
+
+```sh
+cp .env.example .env   # değerleri değiştir, özellikle JWT_SECRET ve POSTGRES_PASSWORD
+docker compose up --build
+```
+
+Frontend: http://localhost:5173 — Backend: http://localhost:3000
+
+Endpoint'ler: `POST /api/register`, `POST /api/login` (`{ email, password }` alır, `{ token }` döner), `GET /api/me` (`Authorization: Bearer <token>`).
+
+> Aşağıdaki kurallar yığından bağımsızdır ve her katkıda geçerlidir.
 
 ## Branch ve commit kuralları
 

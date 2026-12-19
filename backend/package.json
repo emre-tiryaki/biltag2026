@@ -1,0 +1,15 @@
+{
+  "name": "backend",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node src/server.js",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "@fastify/jwt": "^10.2.9",
+    "bcryptjs": "^3.0.3",
+    "fastify": "^5.12.10",
+    "pg": "^8.23.1"
+  }
+}
