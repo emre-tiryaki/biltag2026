@@ -206,6 +206,43 @@ body {
   display: flex; flex-direction: column; justify-content: center; text-align: center;
 }
 .ma-quiz__body .duo-input { text-align: center; }
+.ma-duration {
+  --duration-row: 44px;
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px;
+  width: 100%; max-width: 340px; margin: 0 auto;
+}
+.ma-duration__label { margin-bottom: 8px; font-size: 15px; font-weight: 800; }
+.ma-duration__track { position: relative; background: var(--duo-surface); border-radius: var(--duo-radius); }
+.ma-duration__track::before {
+  content: ''; position: absolute; inset: 50% 6px auto; height: var(--duration-row);
+  transform: translateY(-50%); border: 2px solid var(--duo-blue-light);
+  border-radius: var(--duo-radius-sm); background: var(--duo-blue-bg); pointer-events: none;
+}
+.ma-duration__track:has([aria-disabled='true'])::before { border-color: var(--duo-border); background: var(--duo-bg); }
+.ma-duration__track:has(.ma-duration__wheel:focus-visible) { outline: 3px solid var(--duo-blue-light); outline-offset: 2px; }
+.ma-duration__wheel {
+  --duration-position: 0;
+  position: relative; height: calc(5 * var(--duration-row)); padding-block: calc(2 * var(--duration-row));
+  overflow: hidden auto; overscroll-behavior-y: contain; scrollbar-width: none;
+  mask-image: linear-gradient(transparent, #000 36%, #000 64%, transparent); outline: none;
+}
+.ma-duration__wheel::-webkit-scrollbar { display: none; }
+.ma-duration__option {
+  --duration-distance: clamp(-2.5, calc(var(--duration-index) - var(--duration-position)), 2.5);
+  display: grid; place-items: center; height: var(--duration-row);
+  color: var(--duo-text-muted); font-size: 24px; font-variant-numeric: tabular-nums;
+  cursor: grab; user-select: none; transition: color 120ms;
+}
+.ma-duration__option:active { cursor: grabbing; }
+.ma-duration__option span {
+  transform: perspective(180px) rotateX(calc(var(--duration-distance) * -28deg));
+}
+.ma-duration__option[aria-selected='true'] { color: var(--duo-blue-dark); font-weight: 800; }
+.ma-duration__wheel[aria-disabled='true'] .ma-duration__option { color: var(--duo-text-muted); cursor: default; }
+@media (prefers-reduced-motion: reduce) {
+  .ma-duration__option { transition: none; }
+  .ma-duration__option span { transform: none; }
+}
 .ma-choices { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; }
 .ma-choices .duo-choice { flex: 0 1 160px; justify-content: center; text-align: center; }
 .ma-gap { margin-top: 12px; }
