@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import type { apiRequest } from './api';
 import { DEVELOPMENT_GOALS } from './DevelopmentAssessment';
 import Choice from './quiz/Choice';
 import QuizShell from './quiz/QuizShell';
@@ -56,19 +57,18 @@ const shortDate = (date: string) => new Date(`${date}T12:00:00`).toLocaleDateStr
 // shortcut: browser-local date; backend's "today" decides, a mismatch near midnight shows its error
 const todayIso = () => new Date().toLocaleDateString('sv-SE');
 
-export default function WeeklyPlan({ token, childId, name, onClose }: {
-  token: string; childId: number; name: string; onClose: () => void;
+export default function WeeklyPlan({ request, childId, name, onClose }: {
+  request: typeof apiRequest; childId: number; name: string; onClose: () => void;
 }) {
   const [plan, setPlan] = useState<Plan | null>();
   const [error, setError] = useState('');
   const [attempt, setAttempt] = useState(0);
   const [openDate, setOpenDate] = useState<string>();
-  const headers = { Authorization: `Bearer ${token}` };
   const url = `/api/children/${childId}/weekly-plan`;
 
   useEffect(() => {
     const controller = new AbortController();
-    fetch(url, { headers, signal: controller.signal })
+    request(url, { signal: controller.signal })
       .then((response) => {
         if (response.status === 404) return null;
         return response.ok ? response.json() : Promise.reject();
@@ -78,7 +78,7 @@ export default function WeeklyPlan({ token, childId, name, onClose }: {
         if (!controller.signal.aborted) setError('Planı getiremedik. Bağlantını kontrol edip tekrar dener misin?');
       });
     return () => controller.abort();
-  }, [url, token, attempt]);
+  }, [url, request, attempt]);
 
   if (error && plan === undefined) return (
     <main className="ma-main">
@@ -91,8 +91,8 @@ export default function WeeklyPlan({ token, childId, name, onClose }: {
   );
   if (plan === undefined) return <main className="ma-main"><p className="duo-muted" role="status">Plan yükleniyor…</p></main>;
   if (plan === null) return <CheckInQuiz name={name} onClose={onClose} create={async (checkIn) => {
-    const response = await fetch(url, {
-      method: 'POST', headers: { ...headers, 'Content-Type': 'application/json' }, body: JSON.stringify({ checkIn }),
+    const response = await request(url, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ checkIn }),
     });
     if (!response.ok) return response.status === 422
       ? `${name} için uygun etkinlik bulamadık. Evdeki malzemeleri kontrol edip tekrar dener misin?`
@@ -103,8 +103,8 @@ export default function WeeklyPlan({ token, childId, name, onClose }: {
   const replaceDay = (day: PlanDay) => setPlan({ ...plan, days: plan.days.map((d) => d.date === day.date ? day : d) });
   const openDay = plan.days.find((day) => day.date === openDate);
   if (openDay?.activity) return <DayDetail day={openDay} onBack={() => setOpenDate(undefined)} rate={async (feedback) => {
-    const response = await fetch(`${url}/days/${openDay.date}/feedback`, {
-      method: 'PUT', headers: { ...headers, 'Content-Type': 'application/json' }, body: JSON.stringify({ feedback }),
+    const response = await request(`${url}/days/${openDay.date}/feedback`, {
+      method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ feedback }),
     });
     if (!response.ok) return false;
     replaceDay(await response.json());
@@ -118,7 +118,7 @@ export default function WeeklyPlan({ token, childId, name, onClose }: {
   async function start(day: PlanDay) {
     setError('');
     if (day.activity) return setOpenDate(day.date);
-    const response = await fetch(`${url}/days/${day.date}/activity`, { method: 'POST', headers }).catch(() => undefined);
+    const response = await request(`${url}/days/${day.date}/activity`, { method: 'POST' }).catch(() => undefined);
     if (!response?.ok) return setError('Bu günün etkinliği açılamadı. Tekrar dener misin?');
     replaceDay(await response.json());
     setOpenDate(day.date);

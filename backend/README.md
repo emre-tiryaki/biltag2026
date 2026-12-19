@@ -19,7 +19,7 @@ src/
     transaction.js       withTransaction(db, async (tx) => ...)
     migrations/          001_initial_schema.sql, 002_..., (uygulanan dosya değişmez)
   shared/                birden fazla modülün kullandığı parçalar
-    auth.js              authenticate (onRequest hook), familyIdOf
+    auth.js              çerez oturumu ve authenticate (onRequest hook)
     errors.js            AppError + badRequest/unauthorized/notFound/conflict, errorHandler
     schemas.js           ortak JSON Schema parçaları (email, password, name, date, ...)
     dates.js             'YYYY-MM-DD' tarih yardımcıları
@@ -36,7 +36,16 @@ test/
   *.test.js              birim testleri
 ```
 
-Modüller: `auth` (kayıt, giriş, me), `catalog` (ilgi alanları, materyaller), `children` (çocuk profilleri, test tekrarı), `development` (gelişim testi ve hedef önerileri), `plans` (haftalık gelişim planı, etkinlik seçimi, geri bildirim), `profile` (ebeveyn ve çocuk bilgilerini düzenleme).
+Modüller: `auth` (kayıt, giriş, oturum doğrulama, çıkış), `catalog` (ilgi alanları, materyaller), `children` (çocuk profilleri, test tekrarı), `development` (gelişim testi ve hedef önerileri), `plans` (haftalık gelişim planı, etkinlik seçimi, geri bildirim), `profile` (ebeveyn ve çocuk bilgilerini düzenleme).
+
+## Oturum (`auth`)
+
+- `POST /api/register` ve `POST /api/login` `{ email }` döndürür ve 24 saatlik `biltag_session` çerezini ayarlar. Giriş gövdesi `{ email, password }` biçimindedir.
+- `GET /api/me` geçerli oturum için `{ email, familyId }` döndürür. Oturum yoksa, süresi dolduysa veya kullanıcı silindiyse `401` döner.
+- `POST /api/logout` geçerli oturumu PostgreSQL'den siler, çerezin süresini bitirir ve `204` döndürür. Oturum süresi geçmişse de çerezi temizler.
+- Kayıt, giriş, çıkış ve oturum gerektiren yazma istekleri aynı origin üzerinden `X-Biltag-Request: 1` başlığıyla gönderilir. Bu başlık, CORS erişimi verilmeyen origin'lerden gelen tarayıcı isteklerine karşı `SameSite=Strict` çerezini tamamlar.
+
+PostgreSQL'de tutulan oturum kaydı, çıkışın tüm backend örneklerinde geçerli olmasını sağlar. JWT oturum kimliğini taşır. Güncel kullanıcı ve aile bilgisi her korumalı istekte veritabanından okunur. Çerez `HttpOnly` ve `Path=/api` niteliklerini taşır. `NODE_ENV=production` çerezi `Secure` yapar. Diğer HTTPS kurulumlarında `SESSION_COOKIE_SECURE=true` ayarlayın. HTTP üzerinden yerel geliştirme varsayılan olarak desteklenir.
 
 ## Profil (`profile`)
 
@@ -64,12 +73,12 @@ Profil istekleri oturum belirteci gerektirir. Aile üyeliği veritabanından al�
 
    ```js
    // src/modules/notes/routes.js
-   import { authenticate, familyIdOf } from '../../shared/auth.js';
+   import { authenticate } from '../../shared/auth.js';
    import * as notes from './repository.js';
 
    export default async function notesRoutes(app) {
      app.addHook('onRequest', authenticate);
-     app.get('/notes', async (req) => notes.listByFamily(app.db, familyIdOf(req.user)));
+     app.get('/notes', async (req) => notes.listByFamily(app.db, req.user.familyId));
    }
    ```
 

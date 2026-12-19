@@ -85,6 +85,9 @@ after(async () => {
   await pool.end();
 });
 
+const apiHeaders = { 'x-biltag-request': '1' };
+const sessionHeaders = (response) => ({ ...apiHeaders, cookie: response.headers['set-cookie'].split(';')[0] });
+
 let families = 0;
 const child = (overrides) => ({
   name: 'Can', gender: 'erkek', birthDate: '2022-05-01', school: 'anaokulu', disability: null, interests: [], ...overrides,
@@ -98,17 +101,17 @@ async function family(children) {
   const owner = { ...parent, email: `anne${families}@example.com`, firstName: 'Ayşe' };
   const partner = { ...parent, email: `baba${families}@example.com`, firstName: 'Mehmet' };
   const res = await app.inject({
-    method: 'POST', url: '/api/register', payload: {
+    method: 'POST', url: '/api/register', headers: apiHeaders, payload: {
       ...owner, role: 'anne', materials: ['Oyun hamuru'], dailyMinutes: 30, partner,
       children: children.map((c) => ({ ...c, interests: c.interests.map(() => music) })),
     },
   });
   assert.equal(res.statusCode, 201, res.body);
-  const login = await app.inject({ method: 'POST', url: '/api/login', payload: { email: partner.email, password: parent.password } });
-  const ids = (await app.inject({ url: '/api/children', headers: { authorization: `Bearer ${res.json().token}` } })).json().map((c) => c.id);
+  const login = await app.inject({ method: 'POST', url: '/api/login', headers: apiHeaders, payload: { email: partner.email, password: parent.password } });
+  const ids = (await app.inject({ url: '/api/children', headers: sessionHeaders(res) })).json().map((c) => c.id);
   return {
-    owner: { authorization: `Bearer ${res.json().token}` },
-    partner: { authorization: `Bearer ${login.json().token}` },
+    owner: sessionHeaders(res),
+    partner: sessionHeaders(login),
     ids,
   };
 }
@@ -117,6 +120,25 @@ const getPlan = (headers, id) => app.inject({ method: 'POST', url: `/api/childre
 const open = (headers, id, date) => app.inject({ method: 'POST', url: `/api/children/${id}/weekly-plan/days/${date}/activity`, headers });
 const rate = (headers, id, date, feedback) => app.inject({
   method: 'PUT', url: `/api/children/${id}/weekly-plan/days/${date}/feedback`, headers, payload: { feedback },
+});
+
+test('session revocation and user deletion apply across backend instances', { skip }, async (t) => {
+  const { owner, partner } = await family([child()]);
+  const otherApp = buildApp({ db: pool, jwtSecret: 'test-secret' });
+  t.after(() => otherApp.close());
+  const me = (headers) => otherApp.inject({ url: '/api/me', headers });
+  assert.equal((await me(owner)).statusCode, 200);
+  const partnerIdentity = await me(partner);
+  assert.equal(partnerIdentity.statusCode, 200);
+  assert.equal(partnerIdentity.json().familyId, (await me(owner)).json().familyId);
+  const { rows: [updated] } = await pool.query('UPDATE users SET family_id = NULL WHERE email = $1 RETURNING id',
+    [partnerIdentity.json().email]);
+  assert.equal((await me(partner)).json().familyId, updated.id);
+  await pool.query('DELETE FROM users WHERE email = $1', [partnerIdentity.json().email]);
+  assert.equal((await me(partner)).statusCode, 401);
+  assert.equal((await me(owner)).statusCode, 200);
+  assert.equal((await app.inject({ method: 'POST', url: '/api/logout', headers: owner })).statusCode, 204);
+  assert.equal((await me(owner)).statusCode, 401);
 });
 
 test('family profile date edits remain consistent across concurrent requests', { skip }, async () => {

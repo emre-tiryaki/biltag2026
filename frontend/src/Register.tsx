@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { apiRequest } from './api';
 import Calendar, { today } from './quiz/Calendar';
 import Choice from './quiz/Choice';
 import DurationWheel from './quiz/DurationWheel';
@@ -23,7 +24,7 @@ const errorText: Record<number, string> = {
 const errorLine = (message?: string) => message && <span className="duo-error">{message}</span>;
 const toggle = <T,>(list: T[], item: T) => (list.includes(item) ? list.filter((x) => x !== item) : [...list, item]);
 
-export default function Register({ onToken, onClose }: { onToken: (t: string) => void; onClose: () => void }) {
+export default function Register({ onSignedIn, onClose }: { onSignedIn: (email: string) => void; onClose: () => void }) {
   const [allInterests, setAllInterests] = useState<Interest[]>([]);
   const [allMaterials, setAllMaterials] = useState<Interest[]>([]);
   const [step, setStep] = useState(0);
@@ -332,7 +333,7 @@ export default function Register({ onToken, onClose }: { onToken: (t: string) =>
   ];
 
   async function finish() {
-    const res = await fetch('/api/register', {
+    const res = await apiRequest('/api/register', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -348,7 +349,7 @@ export default function Register({ onToken, onClose }: { onToken: (t: string) =>
     });
     const data = await res.json();
     if (!res.ok) return errorText[res.status] ?? 'Bir şeyler ters gitti. Birazdan tekrar dener misin?';
-    onToken(data.token);
+    onSignedIn(data.email);
   }
 
   const quiz = useQuiz(steps, finish);

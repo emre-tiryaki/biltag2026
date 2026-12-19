@@ -1,10 +1,13 @@
-import { authenticate } from '../../shared/auth.js';
+import { authenticate, checkApiWrite, endSession, startSession } from '../../shared/auth.js';
 import { badRequest } from '../../shared/errors.js';
 import { credentials, registration } from './schemas.js';
 import * as service from './service.js';
 
 export default async function authRoutes(app) {
-  const issueToken = ({ id, email, familyId }) => app.jwt.sign({ id, email, familyId });
+  app.addHook('onRequest', async (req, reply) => {
+    reply.header('Cache-Control', 'no-store');
+    checkApiWrite(req);
+  });
 
   app.post('/register', {
     schema: registration,
@@ -15,15 +18,16 @@ export default async function authRoutes(app) {
       }
     },
   }, async (req, reply) => {
-    const user = await service.registerFamily(app.db, req.body, app.today());
-    return reply.code(201).send({ token: issueToken(user) });
+    const identity = await startSession(req, reply, (session) =>
+      service.registerFamily(app.db, req.body, app.today(), session));
+    return reply.code(201).send(identity);
   });
 
-  app.post('/login', { schema: credentials }, async (req) => ({
-    token: issueToken(await service.verifyCredentials(app.db, req.body)),
-  }));
+  app.post('/login', { schema: credentials }, async (req, reply) =>
+    startSession(req, reply, (session) => service.login(app.db, req.body, session)));
 
-  // reads the JWT only, no database access
+  app.post('/logout', endSession);
+
   app.get('/me', { onRequest: authenticate }, async (req) => ({
     email: req.user.email, familyId: req.user.familyId,
   }));

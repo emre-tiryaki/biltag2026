@@ -27,8 +27,8 @@ async function createParent(tx, parent, { passwordHash, role, materials, familyI
 }
 
 // Creates the owner, the optional partner and all children atomically.
-// Returns the signed-in identity of the owner.
-export async function registerFamily(db, body, today) {
+// The owner's session is stored in the same transaction as the family.
+export async function registerFamily(db, body, today, session) {
   const { role, materials, dailyMinutes, children: kids, partner } = body;
   const email = body.email.toLowerCase();
   if (partner?.email.toLowerCase() === email) throw badRequest('Partner email must differ');
@@ -40,7 +40,7 @@ export async function registerFamily(db, body, today) {
   const [hash, partnerHash] = await Promise.all([body.password, partner?.password].map((pw) => pw && bcrypt.hash(pw, BCRYPT_ROUNDS)));
 
   try {
-    const userId = await withTransaction(db, async (tx) => {
+    await withTransaction(db, async (tx) => {
       const ownerId = await createParent(tx, body, { passwordHash: hash, role, materials, familyId: null, dailyMinutes });
       if (!ownerId) throw conflict('Email already registered');
       if (partner) {
@@ -61,18 +61,19 @@ export async function registerFamily(db, body, today) {
         });
         await children.addInterests(tx, childId, kid.interests);
       }
-      return ownerId;
+      await users.insertSession(tx, ownerId, session);
     });
-    return { id: userId, email, familyId: userId };
+    return email;
   } catch (err) {
     if (err.code === FK_VIOLATION) throw badRequest('Unknown interest');
     throw err;
   }
 }
 
-export async function verifyCredentials(db, { email, password }) {
+export async function login(db, { email, password }, session) {
   const normalized = email.toLowerCase();
   const user = await users.findCredentials(db, normalized);
   if (!user || !(await bcrypt.compare(password, user.passwordHash))) throw unauthorized('Invalid email or password');
-  return { id: user.id, email: normalized, familyId: user.familyId };
+  await users.insertSession(db, user.id, session);
+  return normalized;
 }

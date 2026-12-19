@@ -19,8 +19,25 @@ export async function replaceInterests(q, userId, interestIds) {
   await addInterests(q, userId, interestIds);
 }
 
-// family_id is set only on a partner account; children belong to the family owner
 export async function findCredentials(q, email) {
-  const { rows } = await q.query('SELECT id, password_hash, COALESCE(family_id, id) AS family_id FROM users WHERE email = $1', [email]);
-  return rows[0] && { id: rows[0].id, passwordHash: rows[0].password_hash, familyId: rows[0].family_id };
+  const { rows } = await q.query('SELECT id, password_hash AS "passwordHash" FROM users WHERE email = $1', [email]);
+  return rows[0];
+}
+
+export async function insertSession(q, userId, { id, maxAge }) {
+  await q.query(
+    `WITH expired AS (DELETE FROM auth_sessions WHERE expires_at <= now())
+     INSERT INTO auth_sessions (id, user_id, expires_at) VALUES ($1, $2, now() + $3 * INTERVAL '1 second')`,
+    [id, userId, maxAge],
+  );
+}
+
+export async function findSessionUser(q, id) {
+  const { rows } = await q.query(`SELECT u.id, u.email, COALESCE(u.family_id, u.id) AS "familyId"
+    FROM auth_sessions s JOIN users u ON u.id = s.user_id WHERE s.id = $1 AND s.expires_at > now()`, [id]);
+  return rows[0];
+}
+
+export async function deleteSession(q, id) {
+  await q.query('DELETE FROM auth_sessions WHERE id = $1', [id]);
 }

@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
+import type { apiRequest } from './api';
 import AppHeader from './AppHeader';
 import { DISABILITIES, GENDERS, ROLES, SCHOOLS } from './profileOptions';
 import Choice from './quiz/Choice';
@@ -41,8 +42,8 @@ const saveErrors: Record<string, string> = {
 };
 const saveError = 'Profil kaydedilemedi. Tekrar dener misin?';
 
-export default function Profile({ token, onClose, onChildSaved }: {
-  token: string; onClose: () => void; onChildSaved: (child: ChildSummary) => void;
+export default function Profile({ request, onClose, onChildSaved }: {
+  request: typeof apiRequest; onClose: () => void; onChildSaved: (child: ChildSummary) => void;
 }) {
   const [profile, setProfile] = useState<FamilyProfile>();
   const [interests, setInterests] = useState<Interest[]>([]);
@@ -54,9 +55,7 @@ export default function Profile({ token, onClose, onChildSaved }: {
   useEffect(() => {
     const controller = new AbortController();
     const load = async (url: string) => {
-      const response = await fetch(url, {
-        headers: { Authorization: `Bearer ${token}` }, signal: controller.signal,
-      });
+      const response = await request(url, { signal: controller.signal });
       if (!response.ok) throw new Error('Profile load failed');
       return response.json();
     };
@@ -69,21 +68,20 @@ export default function Profile({ token, onClose, onChildSaved }: {
         if (!controller.signal.aborted) setLoadingError(true);
       });
     return () => controller.abort();
-  }, [token, attempt]);
+  }, [request, attempt]);
 
   async function save(person: Parent | Child, changes: Changes) {
     const isChild = 'id' in person;
     setSaving(true);
     try {
-      const response = await fetch(isChild ? `/api/profile/children/${person.id}` : '/api/profile', {
+      const response = await request(isChild ? `/api/profile/children/${person.id}` : '/api/profile', {
         method: 'PATCH',
-        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(changes),
       });
       const data = await response.json();
       if (!response.ok) {
         if (response.status === 400) return saveErrors[data.error] ?? 'Profil bilgilerini kontrol edip tekrar dener misin?';
-        if (response.status === 401) return 'Oturumun sona erdi. Yeniden giriş yap.';
         return saveError;
       }
       if (isChild) {

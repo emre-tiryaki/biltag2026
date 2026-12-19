@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import type { apiRequest } from './api';
 import AppHeader from './AppHeader';
 import { assessmentSteps, type AssessmentDraft } from './DevelopmentAssessment';
 import QuizShell from './quiz/QuizShell';
@@ -8,8 +9,8 @@ import Profile, { type ChildSummary } from './Profile';
 
 const childName = (child: ChildSummary) => child.name ?? 'Çocuğunuz';
 
-export default function Dashboard({ token, email, onLogout }: {
-  token: string; email: string; onLogout: () => void;
+export default function Dashboard({ request, email, onLogout, logoutPending, logoutError }: {
+  request: typeof apiRequest; email: string; onLogout: () => void; logoutPending: boolean; logoutError: string;
 }) {
   const [children, setChildren] = useState<ChildSummary[]>();
   const [activeChild, setActiveChild] = useState<ChildSummary>();
@@ -20,8 +21,7 @@ export default function Dashboard({ token, email, onLogout }: {
 
   useEffect(() => {
     const controller = new AbortController();
-    fetch('/api/children', {
-      headers: { Authorization: `Bearer ${token}` },
+    request('/api/children', {
       signal: controller.signal,
     })
       .then((response) => response.ok ? response.json() : Promise.reject())
@@ -30,14 +30,14 @@ export default function Dashboard({ token, email, onLogout }: {
         if (!controller.signal.aborted) setLoadError(true);
       });
     return () => controller.abort();
-  }, [token, attempt]);
+  }, [request, attempt]);
 
   function updateChild(saved: ChildSummary) {
     setChildren((profiles) => profiles?.map((child) => child.id === saved.id ? saved : child));
   }
 
   if (profileOpen) return (
-    <Profile token={token} onChildSaved={updateChild} onClose={() => {
+    <Profile request={request} onChildSaved={updateChild} onClose={() => {
       setProfileOpen(false);
       setLoadError(false);
       setAttempt((value) => value + 1);
@@ -45,11 +45,11 @@ export default function Dashboard({ token, email, onLogout }: {
   );
 
   if (planChild) return (
-    <WeeklyPlan token={token} childId={planChild.id} name={childName(planChild)} onClose={() => setPlanChild(undefined)} />
+    <WeeklyPlan request={request} childId={planChild.id} name={childName(planChild)} onClose={() => setPlanChild(undefined)} />
   );
 
   if (activeChild) return (
-    <Retake token={token} child={activeChild} onClose={() => setActiveChild(undefined)} onSaved={(saved) => {
+    <Retake request={request} child={activeChild} onClose={() => setActiveChild(undefined)} onSaved={(saved) => {
       updateChild(saved);
       setActiveChild(undefined);
     }} />
@@ -107,20 +107,21 @@ export default function Dashboard({ token, email, onLogout }: {
             </button>
           </section>
         ))}
-        <button className="duo-btn duo-btn--ghost duo-btn--block" onClick={onLogout}>Çıkış yap</button>
+        {logoutError && <p className="duo-error" role="alert">{logoutError}</p>}
+        <button className="duo-btn duo-btn--ghost duo-btn--block" onClick={onLogout} disabled={logoutPending}>Çıkış yap</button>
       </main>
     </>
   );
 }
 
-function Retake({ token, child, onClose, onSaved }: {
-  token: string; child: ChildSummary; onClose: () => void; onSaved: (child: ChildSummary) => void;
+function Retake({ request, child, onClose, onSaved }: {
+  request: typeof apiRequest; child: ChildSummary; onClose: () => void; onSaved: (child: ChildSummary) => void;
 }) {
   const [draft, setDraft] = useState<AssessmentDraft>({ answers: [], goals: [] });
   const quiz = useQuiz(assessmentSteps(childName(child), draft, setDraft), async () => {
-    const response = await fetch(`/api/children/${child.id}/development-assessment`, {
+    const response = await request(`/api/children/${child.id}/development-assessment`, {
       method: 'PUT',
-      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ answers: draft.answers, developmentGoals: draft.goals }),
     });
     if (!response.ok) return 'Gelişim hedefleri kaydedilemedi. Tekrar dener misiniz?';

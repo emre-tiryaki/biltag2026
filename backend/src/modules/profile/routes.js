@@ -10,9 +10,6 @@ const patchBody = (properties) => ({
 
 export default async function profileRoutes(app) {
   app.addHook('onRequest', authenticate);
-  app.addHook('onRequest', async (req, reply) => {
-    reply.header('Cache-Control', 'no-store');
-  });
 
   app.get('/profile', async (req) => service.getProfile(app.db, req.user.id));
   app.patch('/profile', { schema: { body: patchBody(parentProfileFields) } }, async (req) =>
