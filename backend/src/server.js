@@ -26,6 +26,16 @@ INSERT INTO interests (name, icon) VALUES
   ('Bilim', '🔬'), ('Oyunlar', '🎲'), ('Dans', '💃'), ('Yemek', '🍳'), ('Yapboz', '🧩'), ('Teknoloji', '💻')
 ON CONFLICT (name) DO UPDATE SET icon = EXCLUDED.icon;
 
+CREATE TABLE IF NOT EXISTS materials (
+  id SERIAL PRIMARY KEY,
+  name TEXT UNIQUE NOT NULL,
+  icon TEXT NOT NULL
+);
+INSERT INTO materials (name, icon) VALUES
+  ('Boya kalemleri', '🖍️'), ('Oyun hamuru', '🟣'), ('Lego / bloklar', '🧱'), ('Yapboz', '🧩'), ('Kitaplar', '📚'),
+  ('Müzik aleti', '🎸'), ('Top', '⚽'), ('Makas ve yapıştırıcı', '✂️'), ('Renkli kağıt', '📄'), ('Tablet', '📱')
+ON CONFLICT (name) DO UPDATE SET icon = EXCLUDED.icon;
+
 CREATE TABLE IF NOT EXISTS user_interests (
   user_id INT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   interest_id INT NOT NULL REFERENCES interests(id),

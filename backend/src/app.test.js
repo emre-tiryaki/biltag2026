@@ -16,6 +16,7 @@ function fakeDb() {
       if (sql === 'BEGIN') snapshot = structuredClone(t);
       else if (sql === 'ROLLBACK') Object.assign(t, snapshot);
       else if (sql.startsWith('SELECT id, name, icon FROM interests')) return { rows: interests };
+      else if (sql.startsWith('SELECT id, name, icon FROM materials')) return { rows: [{ id: 1, name: 'Top', icon: '⚽' }] };
       else if (sql.includes('INSERT INTO users')) {
         const [email, password_hash, first_name, last_name, materials] = params;
         if (t.users.find((u) => u.email === email)) return { rows: [] };
@@ -109,4 +110,10 @@ test('interests list', async () => {
   const app = buildApp({ db: fakeDb(), jwtSecret: 'test-secret' });
   const res = await app.inject({ url: '/api/interests' });
   assert.deepEqual(res.json(), [{ id: 1, name: 'Müzik', icon: '🎵' }, { id: 2, name: 'Resim', icon: '🎨' }]);
+});
+
+test('materials list', async () => {
+  const app = buildApp({ db: fakeDb(), jwtSecret: 'test-secret' });
+  const res = await app.inject({ url: '/api/materials' });
+  assert.deepEqual(res.json(), [{ id: 1, name: 'Top', icon: '⚽' }]);
 });

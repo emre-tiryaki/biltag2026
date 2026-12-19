@@ -5,10 +5,6 @@ type Interest = { id: number; name: string; icon: string };
 type Child = { birthDate: string; school?: 'anaokulu' | 'ilkokul' | null; disability?: string | null; interests: number[] };
 type Step = { title: string; body: ReactNode; valid: boolean };
 
-const MATERIALS = [
-  'Boya kalemleri', 'Oyun hamuru', 'Lego / bloklar', 'Yapboz', 'Kitaplar', 'Müzik aleti',
-  'Top', 'Makas ve yapıştırıcı', 'Renkli kağıt', 'Tablet',
-];
 const SCHOOLS = [
   { value: null, label: '🏠 Gitmiyor' },
   { value: 'anaokulu', label: '🧸 Anaokulu' },
@@ -28,6 +24,7 @@ const today = new Date().toLocaleDateString('sv'); // local YYYY-MM-DD, not UTC
 
 export default function Register({ onToken, onClose }: { onToken: (t: string) => void; onClose: () => void }) {
   const [allInterests, setAllInterests] = useState<Interest[]>([]);
+  const [allMaterials, setAllMaterials] = useState<Interest[]>([]);
   const [step, setStep] = useState(0);
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
@@ -42,10 +39,13 @@ export default function Register({ onToken, onClose }: { onToken: (t: string) =>
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    fetch('/api/interests')
-      .then((r) => (r.ok ? r.json() : Promise.reject()))
-      .then(setAllInterests)
-      .catch(() => setError('İlgi alanları yüklenemedi. Sayfayı yenilemeyi dene.'));
+    const load = (url: string) => fetch(url).then((r) => (r.ok ? r.json() : Promise.reject()));
+    Promise.all([load('/api/interests'), load('/api/materials')])
+      .then(([interests, materials]) => {
+        setAllInterests(interests);
+        setAllMaterials(materials);
+      })
+      .catch(() => setError('Seçenekler yüklenemedi. Sayfayı yenilemeyi dene.'));
   }, []);
 
   function pickChildCount(value: string) {
@@ -58,10 +58,10 @@ export default function Register({ onToken, onClose }: { onToken: (t: string) =>
   const setChild = (i: number, patch: Partial<Child>) =>
     setChildren((cs) => cs.map((c, j) => (j === i ? { ...c, ...patch } : c)));
 
-  const interestChoices = (selected: number[], onToggle: (id: number) => void) => (
+  const iconChoices = (options: Interest[], isSelected: (it: Interest) => boolean, onToggle: (it: Interest) => void) => (
     <div className="ma-choices">
-      {allInterests.map((it) => (
-        <Choice key={it.id} selected={selected.includes(it.id)} onClick={() => onToggle(it.id)}>
+      {options.map((it) => (
+        <Choice key={it.id} selected={isSelected(it)} onClick={() => onToggle(it)}>
           <span className="ma-interest">
             <span className="ma-interest__icon" aria-hidden="true">{it.icon}</span>
             {it.name}
@@ -70,6 +70,8 @@ export default function Register({ onToken, onClose }: { onToken: (t: string) =>
       ))}
     </div>
   );
+  const interestChoices = (selected: number[], onToggle: (id: number) => void) =>
+    iconChoices(allInterests, (it) => selected.includes(it.id), (it) => onToggle(it.id));
 
   const strength = passwordStrength(password);
   const mismatch = confirm !== '' && password !== confirm;
@@ -153,13 +155,7 @@ export default function Register({ onToken, onClose }: { onToken: (t: string) =>
       body: (
         <>
           <p className="duo-muted ma-hint">Hiçbiri yoksa boş bırakabilirsin.</p>
-          <div className="ma-choices">
-            {MATERIALS.map((m) => (
-              <Choice key={m} selected={materials.includes(m)} onClick={() => setMaterials((l) => toggle(l, m))}>
-                {m}
-              </Choice>
-            ))}
-          </div>
+          {iconChoices(allMaterials, (m) => materials.includes(m.name), (m) => setMaterials((l) => toggle(l, m.name)))}
         </>
       ),
     },

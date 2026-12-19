@@ -51,6 +51,8 @@ export function buildApp({ db, jwtSecret, logger = false }) {
 
   app.get('/api/interests', async () => (await db.query('SELECT id, name, icon FROM interests ORDER BY id')).rows);
 
+  app.get('/api/materials', async () => (await db.query('SELECT id, name, icon FROM materials ORDER BY id')).rows);
+
   app.post('/api/register', { schema: registration }, async (req, reply) => {
     const { firstName, lastName, interests, materials, children } = req.body;
     const email = req.body.email.toLowerCase();
