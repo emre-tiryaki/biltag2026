@@ -4,7 +4,8 @@ const MONTHS = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz'
 export const today = new Date().toLocaleDateString('sv'); // local YYYY-MM-DD, not UTC
 const iso = (y: number, m: number, d: number) => `${y}-${String(m + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
 
-export default function Calendar({ value, onChange }: { value: string; onChange: (date: string) => void }) {
+// years: how many years back the year select reaches (children: 19, parents: 100)
+export default function Calendar({ value, onChange, years: span = 19 }: { value: string; onChange: (date: string) => void; years?: number }) {
   const now = new Date();
   const start = value ? new Date(`${value}T00:00`) : now;
   const [year, setYear] = useState(start.getFullYear());
@@ -17,7 +18,7 @@ export default function Calendar({ value, onChange }: { value: string; onChange:
   };
   const offset = (new Date(year, month, 1).getDay() + 6) % 7; // Monday-first
   const days = new Date(year, month + 1, 0).getDate();
-  const years = Array.from({ length: 19 }, (_, k) => now.getFullYear() - k);
+  const years = Array.from({ length: span }, (_, k) => now.getFullYear() - k);
 
   return (
     <div className="ma-cal duo-card">

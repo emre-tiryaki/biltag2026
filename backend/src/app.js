@@ -22,7 +22,7 @@ const registration = {
   body: {
     type: 'object',
     additionalProperties: false,
-    required: ['email', 'password', 'firstName', 'lastName', 'role', 'interests', 'materials', 'children'],
+    required: ['email', 'password', 'firstName', 'lastName', 'role', 'birthDate', 'interests', 'materials', 'children'],
     properties: {
       email,
       password,
@@ -30,8 +30,14 @@ const registration = {
       lastName: name,
       role,
       interests: interestIds,
+      birthDate: { type: 'string', format: 'date' },
       // optional second parent who logs in separately but sees the same children
-      partner: { type: 'object', additionalProperties: false, required: ['email', 'password'], properties: { email, password } },
+      partner: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['email', 'password', 'firstName', 'lastName', 'birthDate', 'interests'],
+        properties: { email, password, firstName: name, lastName: name, birthDate: { type: 'string', format: 'date' }, interests: interestIds },
+      },
       materials: { type: 'array', maxItems: 30, uniqueItems: true, items: { type: 'string', minLength: 1, maxLength: 50 } },
       children: {
         type: 'array',
@@ -65,36 +71,28 @@ export function buildApp({ db, jwtSecret, logger = false }) {
   app.get('/api/materials', async () => (await db.query('SELECT id, name, icon FROM materials ORDER BY id')).rows);
 
   app.post('/api/register', { schema: registration }, async (req, reply) => {
-    const { firstName, lastName, role, interests, materials, children, partner } = req.body;
+    const { role, materials, children, partner } = req.body;
     const email = req.body.email.toLowerCase();
-    const partnerEmail = partner?.email.toLowerCase();
-    if (partnerEmail === email) return reply.code(400).send({ error: 'Partner email must differ' });
-    const hash = await bcrypt.hash(req.body.password, 10);
+    if (partner?.email.toLowerCase() === email) return reply.code(400).send({ error: 'Partner email must differ' });
     const client = await db.connect();
+    // returns the new user's id, or undefined when the email is taken
+    const addParent = async (p, parentRole, homeMaterials, familyId) => {
+      const { rows } = await client.query(
+        `INSERT INTO users (email, password_hash, first_name, last_name, birth_date, role, materials, family_id)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8) ON CONFLICT (email) DO NOTHING RETURNING id`,
+        [p.email.toLowerCase(), await bcrypt.hash(p.password, 10), p.firstName.trim(), p.lastName.trim(), p.birthDate, parentRole, homeMaterials, familyId],
+      );
+      if (rows.length) await client.query('INSERT INTO user_interests (user_id, interest_id) SELECT $1, unnest($2::int[])', [rows[0].id, p.interests]);
+      return rows[0]?.id;
+    };
     try {
       await client.query('BEGIN');
-      const { rows } = await client.query(
-        `INSERT INTO users (email, password_hash, first_name, last_name, materials, role) VALUES ($1, $2, $3, $4, $5, $6)
-         ON CONFLICT (email) DO NOTHING RETURNING id`,
-        [email, hash, firstName.trim(), lastName.trim(), materials, role],
-      );
-      if (!rows.length) {
+      const userId = await addParent(req.body, role, materials, null);
+      // home materials live on the owner row only; shortcut: partner always gets the other role, add partner.role if same-role parents must be supported
+      if (!userId || (partner && !(await addParent(partner, role === 'anne' ? 'baba' : 'anne', [], userId)))) {
         await client.query('ROLLBACK');
         return reply.code(409).send({ error: 'Email already registered' });
       }
-      const userId = rows[0].id;
-      if (partner) {
-        // shortcut: partner always gets the other role, add partner.role if same-role parents must be supported
-        const added = await client.query(
-          `INSERT INTO users (email, password_hash, family_id, role) VALUES ($1, $2, $3, $4) ON CONFLICT (email) DO NOTHING RETURNING id`,
-          [partnerEmail, await bcrypt.hash(partner.password, 10), userId, role === 'anne' ? 'baba' : 'anne'],
-        );
-        if (!added.rows.length) {
-          await client.query('ROLLBACK');
-          return reply.code(409).send({ error: 'Partner email already registered' });
-        }
-      }
-      await client.query('INSERT INTO user_interests (user_id, interest_id) SELECT $1, unnest($2::int[])', [userId, interests]);
       for (const c of children) {
         const child = await client.query(
           `INSERT INTO children (user_id, name, gender, birth_date, school, disability, development_goals)
