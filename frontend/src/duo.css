@@ -175,6 +175,11 @@ body {
 }
 .ma-brand { display: flex; align-items: center; gap: 8px; font-size: 28px; font-weight: 900; color: var(--duo-green); letter-spacing: -.5px; }
 .ma-brand img { height: 36px; }
+.ma-header--with-action { gap: 12px; }
+.ma-header__action {
+  flex: none; min-height: 44px; padding: 8px 12px;
+  font-size: 13px; letter-spacing: .2px;
+}
 /* full-height column, content centered on the whole page; symmetric padding keeps clear of the header */
 .ma-main {
   min-height: 100vh; max-width: 480px; margin: 0 auto; padding: 96px 24px;
@@ -184,6 +189,97 @@ body {
 .ma-main form { display: flex; flex-direction: column; margin-bottom: 16px; }
 .ma-main .duo-error { margin: 0 0 16px; }
 .ma-main .duo-field .duo-error { margin: 0; text-align: left; }
+.ma-profile-nav { gap: 6px; }
+.ma-profile-nav:not(:disabled) { --fg: var(--duo-blue-dark); }
+.ma-profile-nav > [aria-hidden] { flex: none; font-size: 16px; }
+
+/* ---------- minik adımlar: family profile ---------- */
+.ma-header:has(.ma-profile-nav--back) { position: static; }
+.ma-profile {
+  --profile-blue-ink: #18549c;
+  --profile-green-ink: #244400;
+  --profile-red-ink: #8b2424;
+  min-height: 0; max-width: 528px; padding-block: 16px 48px; gap: 24px;
+  justify-content: flex-start; text-align: left;
+}
+.ma-profile-heading {
+  display: flex; align-items: center; gap: 16px; padding: 16px;
+  border: 2px solid var(--duo-blue-light); border-radius: var(--duo-radius);
+  background: var(--duo-blue-bg);
+}
+.ma-profile-heading .duo-title { margin: 0; color: var(--profile-blue-ink); }
+.ma-profile-heading__icon {
+  display: grid; place-items: center; flex: none; width: 48px; height: 48px;
+  border: 2px solid var(--duo-blue-light); border-radius: var(--duo-radius-sm);
+  background: var(--duo-bg); font-size: 26px;
+}
+.ma-profile > .duo-card { margin: 0; }
+.ma-profile-picker {
+  min-width: 0; border: 0; margin: 0; padding: 0;
+}
+.ma-profile-picker > legend,
+.ma-profile-interests > legend { margin-bottom: 12px; padding: 0; font-size: 18px; font-weight: 800; }
+.ma-profile-picker__options,
+.ma-profile-interests__options {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 136px), 1fr));
+}
+.ma-profile .duo-choice { min-width: 0; font-weight: 800; overflow-wrap: anywhere; }
+.ma-profile-picker .duo-choice {
+  flex-direction: column; justify-content: center; gap: 8px; min-height: 96px;
+  padding: 12px; border-radius: var(--duo-radius); text-align: center;
+}
+.ma-profile-picker__icon {
+  display: grid; place-items: center; width: 40px; height: 40px;
+  border-radius: var(--duo-radius-sm); background: var(--duo-surface); font-size: 22px;
+}
+.ma-profile-picker .duo-choice--selected,
+.ma-profile-interests .duo-choice:has(input:checked) {
+  background: var(--duo-blue-bg); border-color: var(--duo-blue-light);
+  color: var(--profile-blue-ink); box-shadow: 0 var(--duo-lip) 0 var(--duo-blue-light);
+}
+.ma-profile-picker .duo-choice--selected .ma-profile-picker__icon { background: var(--duo-bg); }
+.ma-profile-nav:focus-visible,
+.ma-profile .duo-btn:focus-visible,
+.ma-profile-picker .duo-choice:focus-visible,
+.ma-profile-interests .duo-choice:has(input:focus-visible) {
+  outline: 3px solid var(--duo-blue-dark); outline-offset: 2px;
+}
+.ma-profile :is(.duo-choice:enabled, .duo-choice:has(input:enabled)):active { box-shadow: none; }
+.ma-profile :is(.duo-choice:disabled, .duo-choice:has(input:disabled)) {
+  background: var(--duo-surface); border-color: var(--duo-border); color: var(--duo-text-muted);
+  box-shadow: none; cursor: default; transform: none;
+}
+.ma-profile-fields { min-width: 0; margin: 0; }
+.ma-profile-fields > legend { padding-inline: 8px; font-size: 20px; font-weight: 800; }
+.ma-profile-fields .duo-field { min-width: 0; margin-bottom: 16px; }
+.ma-profile-fields .duo-input { min-width: 0; }
+.ma-profile-fields .duo-input:focus { border-color: var(--duo-blue-dark); }
+.ma-profile-fields .duo-input[readonly] { color: var(--duo-text); background: var(--duo-border); }
+.ma-profile-names { display: grid; gap: 0 12px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.ma-profile-interests { min-width: 0; border: 0; margin: 24px 0; padding: 0; }
+.ma-profile-interests__options { grid-template-columns: repeat(auto-fit, minmax(min(100%, 144px), 1fr)); }
+.ma-profile-interests .duo-choice { gap: 8px; min-height: 52px; padding: 8px 12px; font-size: 15px; }
+.ma-profile-interests__icon { flex: none; font-size: 20px; }
+.ma-profile-interests input {
+  flex: none; width: 16px; height: 16px; margin: 0 0 0 auto; accent-color: var(--duo-blue-dark);
+}
+.ma-profile .duo-btn--primary:not(:disabled) { --fg: var(--profile-green-ink); }
+.ma-profile .duo-btn--ghost:not(:disabled) { --fg: var(--profile-blue-ink); }
+.ma-profile-feedback {
+  margin: 0 0 16px; padding: 12px 16px; border-radius: var(--duo-radius-sm);
+  background: var(--duo-blue-bg); color: var(--profile-blue-ink);
+}
+.ma-profile-feedback.duo-feedback--wrong { background: var(--duo-red-bg); color: var(--profile-red-ink); }
+.ma-profile-feedback.duo-feedback--correct { background: var(--duo-green-bg); color: var(--profile-green-ink); }
+@media (max-width: 480px) {
+  .ma-profile { padding-inline: 16px; }
+  .ma-profile-fields { padding: 16px; }
+}
+@media (max-width: 360px) {
+  .ma-profile-names { grid-template-columns: minmax(0, 1fr); }
+}
 .ma-hero { width: 180px; margin-bottom: 24px; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .ma-brand { white-space: nowrap; }
@@ -193,6 +289,12 @@ body {
   .ma-header { padding: 16px; }
   .ma-brand { font-size: 22px; }
   .ma-brand img { height: 28px; }
+  .ma-header--with-action .ma-brand { min-width: 0; white-space: normal; }
+  .ma-profile-nav { max-width: 50%; line-height: 1.2; }
+}
+@media (max-width: 360px) {
+  .ma-header--with-action .ma-brand { font-size: 18px; }
+  .ma-header--with-action .ma-brand img { height: 24px; }
 }
 
 /* ---------- minik adımlar: register quiz ---------- */

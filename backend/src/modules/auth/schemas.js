@@ -5,6 +5,14 @@ export const credentials = {
   body: { type: 'object', required: ['email', 'password'], properties: { email, password } },
 };
 
+export const parentProfileFields = {
+  firstName: name,
+  lastName: name,
+  role: { enum: ['anne', 'baba'] },
+  interests: interestIds,
+  birthDate: date,
+};
+
 export const registration = {
   body: {
     type: 'object',
@@ -13,11 +21,7 @@ export const registration = {
     properties: {
       email,
       password,
-      firstName: name,
-      lastName: name,
-      role: { enum: ['anne', 'baba'] },
-      interests: interestIds,
-      birthDate: date,
+      ...parentProfileFields,
       dailyMinutes: { type: 'integer', minimum: 0, maximum: 1440 },
       // optional second parent who logs in separately but sees the same children
       partner: {

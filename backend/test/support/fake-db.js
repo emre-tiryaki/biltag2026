@@ -25,6 +25,8 @@ export function fakeDb() {
       } else if (sql.startsWith('INSERT INTO user_interests')) {
         fkCheck(params[1]);
         t.userInterests.push(...params[1].map((interest_id) => ({ user_id: params[0], interest_id })));
+      } else if (sql.startsWith('DELETE FROM user_interests')) {
+        t.userInterests = t.userInterests.filter((row) => row.user_id !== params[0]);
       } else if (sql.startsWith('INSERT INTO children')) {
         const [user_id, name, gender, birth_date, school, disability, development_goals, assessment_completed] = params;
         const id = t.children.length + 1;
@@ -33,10 +35,44 @@ export function fakeDb() {
       } else if (sql.startsWith('INSERT INTO child_interests')) {
         fkCheck(params[1]);
         t.childInterests.push(...params[1].map((interest_id) => ({ child_id: params[0], interest_id })));
+      } else if (sql.startsWith('DELETE FROM child_interests')) {
+        t.childInterests = t.childInterests.filter((row) => row.child_id !== params[0]);
       } else if (sql.startsWith('SELECT id, password_hash')) {
         return { rows: t.users.filter((u) => u.email === params[0]).map((u) => ({ ...u, family_id: u.family_id ?? u.id })) };
       } else if (sql.startsWith('SELECT id, name, birth_date')) {
         return { rows: t.children.filter((c) => c.user_id === params[0]) };
+      } else if (sql.startsWith('SELECT COALESCE(u.family_id')) {
+        const user = t.users.find((row) => row.id === params[0]);
+        if (!user) return { rows: [] };
+        return { rows: [{
+          familyId: user.family_id ?? user.id, email: user.email, firstName: user.first_name, lastName: user.last_name,
+          birthDate: user.birth_date, role: user.role,
+          interests: t.userInterests.filter((row) => row.user_id === user.id).map((row) => row.interest_id),
+        }] };
+      } else if (sql.startsWith('SELECT id FROM users')) {
+        const user = t.users.find((row) => row.id === params[0]);
+        return { rows: user ? [{ id: user.family_id ?? user.id }] : [] };
+      } else if (sql.startsWith('SELECT c.id, c.name, c.gender')) {
+        return { rows: t.children.filter((row) => row.user_id === params[0]).map((child) => ({
+          id: child.id, name: child.name, gender: child.gender, birthDate: child.birth_date,
+          school: child.school, disability: child.disability,
+          interests: t.childInterests.filter((row) => row.child_id === child.id).map((row) => row.interest_id),
+        })) };
+      } else if (sql.startsWith('SELECT birth_date::text')) {
+        return { rows: t.users.filter((row) => row.id === params[0] || row.family_id === params[0])
+          .map((row) => ({ birthDate: row.birth_date })) };
+      } else if (sql.startsWith('UPDATE users SET first_name')) {
+        const [first_name, last_name, birth_date, role, id] = params;
+        Object.assign(t.users.find((row) => row.id === id), { first_name, last_name, birth_date, role });
+      } else if (sql.startsWith('UPDATE children SET name')) {
+        const [name, gender, birth_date, school, disability, id, userId] = params;
+        const child = t.children.find((row) => row.id === id && row.user_id === userId);
+        if (!child) return { rows: [] };
+        Object.assign(child, { name, gender, birth_date, school, disability });
+        return { rows: [{
+          id, name, birthDate: birth_date, developmentGoals: child.development_goals,
+          assessmentCompleted: child.assessment_completed,
+        }] };
       } else if (sql.startsWith('UPDATE children')) {
         const [development_goals, id, userId] = params;
         const child = t.children.find((c) => c.id === id && c.user_id === userId);

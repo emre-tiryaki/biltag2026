@@ -14,6 +14,11 @@ export async function addInterests(q, userId, interestIds) {
   await q.query('INSERT INTO user_interests (user_id, interest_id) SELECT $1, unnest($2::int[])', [userId, interestIds]);
 }
 
+export async function replaceInterests(q, userId, interestIds) {
+  await q.query('DELETE FROM user_interests WHERE user_id = $1', [userId]);
+  await addInterests(q, userId, interestIds);
+}
+
 // family_id is set only on a partner account; children belong to the family owner
 export async function findCredentials(q, email) {
   const { rows } = await q.query('SELECT id, password_hash, COALESCE(family_id, id) AS family_id FROM users WHERE email = $1', [email]);

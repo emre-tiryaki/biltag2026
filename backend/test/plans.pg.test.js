@@ -119,6 +119,26 @@ const rate = (headers, id, date, feedback) => app.inject({
   method: 'PUT', url: `/api/children/${id}/weekly-plan/days/${date}/feedback`, headers, payload: { feedback },
 });
 
+test('family profile date edits remain consistent across concurrent requests', { skip }, async () => {
+  setToday('2026-12-19');
+  const { owner, partner, ids: [id] } = await family([child()]);
+  const results = await Promise.all([
+    app.inject({ method: 'PATCH', url: '/api/profile', headers: owner, payload: { birthDate: '2008-12-01' } }),
+    app.inject({ method: 'PATCH', url: `/api/profile/children/${id}`, headers: partner, payload: { birthDate: '2018-05-01' } }),
+  ]);
+  assert.deepEqual(results.map((response) => response.statusCode).sort(), [200, 400]);
+  const profile = await app.inject({ url: '/api/profile', headers: owner });
+  assert.equal(profile.statusCode, 200, profile.body);
+  const { parent, children: [saved] } = profile.json();
+  if (results[0].statusCode === 200) {
+    assert.equal(parent.birthDate, '2008-12-01');
+    assert.equal(saved.birthDate, '2022-05-01');
+  } else {
+    assert.equal(parent.birthDate, '1990-03-15');
+    assert.equal(saved.birthDate, '2018-05-01');
+  }
+});
+
 test('seed covers every domain and difficulty for ages 0–12', { skip }, () => {
   for (const domain of DEVELOPMENT_GOALS) {
     const own = seed.filter((a) => a.domain === domain);
