@@ -3,6 +3,7 @@ import Calendar, { today } from './quiz/Calendar';
 import Choice from './quiz/Choice';
 import QuizShell from './quiz/QuizShell';
 import { useQuiz, type QuizStep } from './quiz/useQuiz';
+import { badName, childDateError, MAX_PARENT_AGE, okName, parentDateError } from './validation';
 
 type Interest = { id: number; name: string; icon: string };
 // undefined = not answered yet; null = "gitmiyor" / "yok"
@@ -12,6 +13,10 @@ const SCHOOLS = [
   { value: null, label: '🏠 Gitmiyor' },
   { value: 'anaokulu', label: '🧸 Anaokulu' },
   { value: 'ilkokul', label: '🎒 İlkokul' },
+] as const;
+const ROLES = [
+  { value: 'anne', label: '👩 Anne' },
+  { value: 'baba', label: '👨 Baba' },
 ] as const;
 const GENDERS = [
   { value: 'kiz', label: '👧 Kız' },
@@ -31,9 +36,10 @@ const DEVELOPMENT_GOALS = [
 const MAX_CHILDREN = 10;
 const errorText: Record<number, string> = {
   400: 'Bilgilerden biri eksik ya da hatalı. Geri dönüp kontrol eder misin?',
-  409: 'Bu e-posta zaten kayıtlı. Giriş yapmayı dene?',
+  409: 'Bu e-posta (ya da eşinin e-postası) zaten kayıtlı. Başka bir adres dener misin?',
 };
 
+const errorLine = (message?: string) => message && <span className="duo-error">{message}</span>;
 const toggle = <T,>(list: T[], item: T) => (list.includes(item) ? list.filter((x) => x !== item) : [...list, item]);
 
 export default function Register({ onToken, onClose }: { onToken: (t: string) => void; onClose: () => void }) {
@@ -42,6 +48,7 @@ export default function Register({ onToken, onClose }: { onToken: (t: string) =>
   const [step, setStep] = useState(0);
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
+  const [role, setRole] = useState<'anne' | 'baba'>();
   const [interests, setInterests] = useState<number[]>([]);
   const [childCount, setChildCount] = useState('');
   const [children, setChildren] = useState<Child[]>([]);
@@ -49,6 +56,11 @@ export default function Register({ onToken, onClose }: { onToken: (t: string) =>
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
+  // undefined = not answered yet
+  const [family, setFamily] = useState<boolean>();
+  const [birthDate, setBirthDate] = useState('');
+  const [partner, setPartnerState] = useState({ firstName: '', lastName: '', birthDate: '', interests: [] as number[], email: '', password: '', confirm: '' });
+  const setPartner = (patch: Partial<typeof partner>) => setPartnerState((p) => ({ ...p, ...patch }));
 
   useEffect(() => {
     const load = (url: string) => fetch(url).then((r) => (r.ok ? r.json() : Promise.reject()));
@@ -87,17 +99,40 @@ export default function Register({ onToken, onClose }: { onToken: (t: string) =>
 
   const strength = passwordStrength(password);
   const mismatch = confirm !== '' && password !== confirm;
+  const partnerMismatch = partner.confirm !== '' && partner.password !== partner.confirm;
+  // the second parent always has the other role (see backend)
+  const [partnerNoun, partnerOf, partnerAcc] = role === 'baba' ? ['Anne', 'Annenin', 'Anneyi'] : ['Baba', 'Babanın', 'Babayı'];
+  const partnerWho = partner.firstName.trim() || partnerNoun;
+  const parentDates = family ? [birthDate, partner.birthDate] : [birthDate];
+  // family account: questions are asked to both parents ("siz")
+  const sameEmail = partner.email !== '' && partner.email.trim().toLowerCase() === email.trim().toLowerCase();
 
   const steps: QuizStep[] = [
     {
-      title: 'Adın ve soyadın ne?',
-      valid: firstName.trim() !== '' && lastName.trim() !== '',
+      title: 'Seni tanıyalım',
+      valid: okName(firstName) && okName(lastName) && role !== undefined,
       body: (
         <>
           <input className="duo-input" aria-label="Ad" placeholder="Adın" autoFocus autoComplete="given-name" maxLength={50}
             value={firstName} onChange={(e) => setFirstName(e.target.value)} />
           <input className="duo-input ma-gap" aria-label="Soyad" placeholder="Soyadın" autoComplete="family-name" maxLength={50}
             value={lastName} onChange={(e) => setLastName(e.target.value)} />
+          {(badName(firstName) || badName(lastName)) && <span className="duo-error">İsimde sadece harf kullanabilirsin.</span>}
+          <div className="ma-choices ma-gap" role="group" aria-label="Anne mi, baba mı?">
+            {ROLES.map((r) => (
+              <Choice key={r.value} selected={role === r.value} onClick={() => setRole(r.value)}>{r.label}</Choice>
+            ))}
+          </div>
+        </>
+      ),
+    },
+    {
+      title: 'Ne zaman doğdun?',
+      valid: birthDate !== '' && !parentDateError(birthDate, today),
+      body: (
+        <>
+          <Calendar value={birthDate} onChange={setBirthDate} years={MAX_PARENT_AGE + 2} />
+          {birthDate && errorLine(parentDateError(birthDate, today))}
         </>
       ),
     },
@@ -107,7 +142,52 @@ export default function Register({ onToken, onClose }: { onToken: (t: string) =>
       body: interestChoices(interests, (id) => setInterests((l) => toggle(l, id))),
     },
     {
-      title: 'Kaç çocuğun var?',
+      title: 'Aile hesabı açmak ister misin?',
+      valid: family !== undefined,
+      body: (
+        <>
+          <p className="duo-muted ma-hint">{partnerNoun} kendi e-postasıyla giriş yapar, aynı çocukları ve verileri görür.</p>
+          <div className="ma-choices" role="group" aria-label="Hesap türü">
+            <Choice selected={family === false} onClick={() => setFamily(false)}>👤 Sadece ben</Choice>
+            <Choice selected={family === true} onClick={() => setFamily(true)}>👨‍👩‍👧 Aile hesabı</Choice>
+          </div>
+        </>
+      ),
+    },
+    ...(family
+      ? [
+          {
+            title: `${partnerAcc} tanıyalım: adı ne?`,
+            valid: okName(partner.firstName) && okName(partner.lastName),
+            body: (
+              <>
+                <input className="duo-input" aria-label={`${partnerOf} adı`} placeholder="Adı" autoFocus maxLength={50}
+                  value={partner.firstName} onChange={(e) => setPartner({ firstName: e.target.value })} />
+                <input className="duo-input ma-gap" aria-label={`${partnerOf} soyadı`} placeholder="Soyadı" maxLength={50}
+                  value={partner.lastName} onChange={(e) => setPartner({ lastName: e.target.value })} />
+                {(badName(partner.firstName) || badName(partner.lastName)) && <span className="duo-error">İsimde sadece harf kullanabilirsin.</span>}
+              </>
+            ),
+          },
+          {
+            title: `${partnerWho} ne zaman doğdu?`,
+            valid: partner.birthDate !== '' && !parentDateError(partner.birthDate, today),
+            body: (
+              <>
+                <Calendar value={partner.birthDate} onChange={(d) => setPartner({ birthDate: d })} years={MAX_PARENT_AGE + 2} />
+                {partner.birthDate && errorLine(parentDateError(partner.birthDate, today))}
+              </>
+            ),
+          },
+          {
+            title: `${partnerWho} nelerden hoşlanır?`,
+            valid: partner.interests.length > 0,
+            body: interestChoices(partner.interests, (id) => setPartner({ interests: toggle(partner.interests, id) })),
+          },
+        ]
+      : []),
+    {
+      title: family ? 'Kaç çocuğunuz var?' : 'Kaç çocuğun var?',
       valid: countValid,
       body: (
         <>
@@ -121,16 +201,17 @@ export default function Register({ onToken, onClose }: { onToken: (t: string) =>
       ),
     },
     ...children.flatMap((c, i): QuizStep[] => {
-      const label = children.length > 1 ? `${i + 1}. çocuğunu` : 'Çocuğunu';
+      const label = `${children.length > 1 ? `${i + 1}. ç` : 'Ç'}ocuğ${family ? 'unuzu' : 'unu'}`;
       const who = c.name.trim();
       return [
         {
           title: `${label} tanıyalım: adı ne?`,
-          valid: who !== '' && c.gender !== undefined,
+          valid: okName(c.name) && c.gender !== undefined,
           body: (
             <>
               <input className="duo-input" aria-label="Çocuğun adı" placeholder="Adı" autoFocus maxLength={50}
                 value={c.name} onChange={(e) => setChild(i, { name: e.target.value })} />
+              {badName(c.name) && <span className="duo-error">İsimde sadece harf kullanabilirsin.</span>}
               <div className="ma-choices ma-gap" role="group" aria-label="Cinsiyet">
                 {GENDERS.map((g) => (
                   <Choice key={g.value} selected={c.gender === g.value} onClick={() => setChild(i, { gender: g.value })}>
@@ -143,8 +224,13 @@ export default function Register({ onToken, onClose }: { onToken: (t: string) =>
         },
         {
           title: `${who} ne zaman doğdu?`,
-          valid: c.birthDate !== '' && c.birthDate <= today,
-          body: <Calendar value={c.birthDate} onChange={(birthDate) => setChild(i, { birthDate })} />,
+          valid: c.birthDate !== '' && !childDateError(c.birthDate, parentDates, today),
+          body: (
+            <>
+              <Calendar value={c.birthDate} onChange={(birthDate) => setChild(i, { birthDate })} />
+              {c.birthDate && errorLine(childDateError(c.birthDate, parentDates, today))}
+            </>
+          ),
         },
         {
           title: `${who} nelerden hoşlanır?`,
@@ -178,7 +264,7 @@ export default function Register({ onToken, onClose }: { onToken: (t: string) =>
           ),
         },
         {
-          title: `${who} için gelişim hedeflerin neler?`,
+          title: `${who} için gelişim hedefler${family ? 'iniz' : 'in'} neler?`,
           valid: true,
           body: iconChoices(DEVELOPMENT_GOALS, (goal) => c.developmentGoals.includes(goal.name),
             (goal) => setChild(i, { developmentGoals: toggle(c.developmentGoals, goal.name) })),
@@ -219,6 +305,27 @@ export default function Register({ onToken, onClose }: { onToken: (t: string) =>
         </>
       ),
     },
+    ...(family
+      ? [{
+          title: `Son olarak ${partnerOf} hesabı`,
+          valid: partner.email !== '' && !sameEmail && partner.password.length >= 8 && partner.password === partner.confirm,
+          body: (
+            <>
+              <input className={`duo-input ma-gap${sameEmail ? ' duo-input--error' : ''}`} type="email" aria-label={`${partnerOf} e-postası`}
+                placeholder={`${partnerOf} e-postası`} required autoFocus autoComplete="off" aria-invalid={sameEmail}
+                value={partner.email} onChange={(e) => setPartner({ email: e.target.value })} />
+              {sameEmail && <span className="duo-error">{partnerNoun} için farklı bir e-posta yazar mısın?</span>}
+              <input className="duo-input ma-gap" type="password" aria-label={`${partnerOf} şifresi`} placeholder={`${partnerOf} şifresi (en az 8 karakter)`}
+                required minLength={8} maxLength={72} autoComplete="new-password"
+                value={partner.password} onChange={(e) => setPartner({ password: e.target.value })} />
+              <input className={`duo-input ma-gap${partnerMismatch ? ' duo-input--error' : ''}`} type="password"
+                aria-label={`${partnerOf} şifresini doğrula`} placeholder={`${partnerOf} şifresini doğrula`} required autoComplete="new-password"
+                aria-invalid={partnerMismatch} value={partner.confirm} onChange={(e) => setPartner({ confirm: e.target.value })} />
+              {partnerMismatch && <span className="duo-error">Şifreler eşleşmiyor.</span>}
+            </>
+          ),
+        }]
+      : []),
   ];
 
   async function finish() {
@@ -226,7 +333,9 @@ export default function Register({ onToken, onClose }: { onToken: (t: string) =>
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        email, password, firstName, lastName, interests, materials,
+        email, password, firstName, lastName, role, birthDate, interests, materials,
+        ...(family && { partner: { email: partner.email, password: partner.password, firstName: partner.firstName,
+          lastName: partner.lastName, birthDate: partner.birthDate, interests: partner.interests } }),
         children: children.map((c) => ({ ...c, school: c.school ?? null, disability: c.disability ?? null })),
       }),
     });

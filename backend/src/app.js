@@ -4,7 +4,9 @@ import bcrypt from 'bcryptjs';
 
 const email = { type: 'string', format: 'email', maxLength: 254 };
 const password = { type: 'string', minLength: 8, maxLength: 72 }; // bcrypt ignores bytes past 72
-const name = { type: 'string', minLength: 1, maxLength: 50, pattern: '\\S' };
+// letters (and combining marks), spaces, apostrophes, dots and hyphens; must start with a letter (keep in sync with frontend/src/validation.ts)
+const name = { type: 'string', minLength: 1, maxLength: 50, pattern: "^\\s*\\p{L}[\\p{L}\\p{M}\\s'.-]*$" };
+const role = { enum: ['anne', 'baba'] };
 const interestIds = { type: 'array', maxItems: 50, uniqueItems: true, items: { type: 'integer', minimum: 1 } };
 
 export const DISABILITIES = ['İşitme', 'Görme', 'Fiziksel', 'Otizm', 'Dikkat eksikliği', 'Öğrenme güçlüğü', 'Down sendromu', 'Diğer'];
@@ -12,6 +14,25 @@ const DEVELOPMENT_GOALS = [
   'Bilişsel Gelişim', 'Dil Gelişimi', 'İnce Motor Gelişimi', 'Kaba Motor Gelişimi',
   'Sosyal ve Duygusal Gelişim', 'Öz Bakım Becerileri',
 ];
+
+// keep in sync with frontend/src/validation.ts
+const MIN_PARENT_AGE = 18;
+const MAX_PARENT_AGE = 100;
+const MAX_CHILD_AGE = 18;
+const MIN_PARENT_GAP = 12; // years a parent must be older than each child
+const shiftYears = (date, n) => `${String(Number(date.slice(0, 4)) + n).padStart(4, '0')}${date.slice(4)}`;
+
+// Dates the schema accepts but no real family has. Returns an error or undefined.
+// today defaults to tomorrow (UTC) so a date picked "today" in Türkiye (UTC+3) is not in the future.
+export function implausibleDates(body, today = new Date(Date.now() + 864e5).toISOString().slice(0, 10)) {
+  const parents = [body, body.partner].filter(Boolean);
+  if (parents.some((p) => p.birthDate > shiftYears(today, -MIN_PARENT_AGE) || p.birthDate <= shiftYears(today, -MAX_PARENT_AGE - 1)))
+    return 'Parent age out of range';
+  for (const c of body.children) {
+    if (c.birthDate > today || c.birthDate <= shiftYears(today, -MAX_CHILD_AGE - 1)) return 'Child age out of range';
+    if (parents.some((p) => c.birthDate < shiftYears(p.birthDate, MIN_PARENT_GAP))) return 'Child too close in age to a parent';
+  }
+}
 
 const credentials = {
   body: { type: 'object', required: ['email', 'password'], properties: { email, password } },
@@ -21,13 +42,22 @@ const registration = {
   body: {
     type: 'object',
     additionalProperties: false,
-    required: ['email', 'password', 'firstName', 'lastName', 'interests', 'materials', 'children'],
+    required: ['email', 'password', 'firstName', 'lastName', 'role', 'birthDate', 'interests', 'materials', 'children'],
     properties: {
       email,
       password,
       firstName: name,
       lastName: name,
+      role,
       interests: interestIds,
+      birthDate: { type: 'string', format: 'date' },
+      // optional second parent who logs in separately but sees the same children
+      partner: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['email', 'password', 'firstName', 'lastName', 'birthDate', 'interests'],
+        properties: { email, password, firstName: name, lastName: name, birthDate: { type: 'string', format: 'date' }, interests: interestIds },
+      },
       materials: { type: 'array', maxItems: 30, uniqueItems: true, items: { type: 'string', minLength: 1, maxLength: 50 } },
       children: {
         type: 'array',
@@ -61,23 +91,34 @@ export function buildApp({ db, jwtSecret, logger = false }) {
   app.get('/api/materials', async () => (await db.query('SELECT id, name, icon FROM materials ORDER BY id')).rows);
 
   app.post('/api/register', { schema: registration }, async (req, reply) => {
-    const { firstName, lastName, interests, materials, children } = req.body;
+    const { role, materials, children, partner } = req.body;
     const email = req.body.email.toLowerCase();
-    const hash = await bcrypt.hash(req.body.password, 10);
+    if (partner?.email.toLowerCase() === email) return reply.code(400).send({ error: 'Partner email must differ' });
+    const implausible = implausibleDates(req.body);
+    if (implausible) return reply.code(400).send({ error: implausible });
+    const known = await db.query('SELECT count(*)::int AS n FROM materials WHERE name = ANY($1)', [materials]);
+    if (known.rows[0].n !== materials.length) return reply.code(400).send({ error: 'Unknown material' });
+    // hash before taking a pool connection: bcrypt is slow
+    const [hash, partnerHash] = await Promise.all([req.body.password, partner?.password].map((pw) => pw && bcrypt.hash(pw, 10)));
     const client = await db.connect();
+    // returns the new user's id, or undefined when the email is taken
+    const addParent = async (p, passwordHash, parentRole, homeMaterials, familyId) => {
+      const { rows } = await client.query(
+        `INSERT INTO users (email, password_hash, first_name, last_name, birth_date, role, materials, family_id)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8) ON CONFLICT (email) DO NOTHING RETURNING id`,
+        [p.email.toLowerCase(), passwordHash, p.firstName.trim(), p.lastName.trim(), p.birthDate, parentRole, homeMaterials, familyId],
+      );
+      if (rows.length) await client.query('INSERT INTO user_interests (user_id, interest_id) SELECT $1, unnest($2::int[])', [rows[0].id, p.interests]);
+      return rows[0]?.id;
+    };
     try {
       await client.query('BEGIN');
-      const { rows } = await client.query(
-        `INSERT INTO users (email, password_hash, first_name, last_name, materials) VALUES ($1, $2, $3, $4, $5)
-         ON CONFLICT (email) DO NOTHING RETURNING id`,
-        [email, hash, firstName.trim(), lastName.trim(), materials],
-      );
-      if (!rows.length) {
+      const userId = await addParent(req.body, hash, role, materials, null);
+      // home materials live on the owner row only; shortcut: partner always gets the other role, add partner.role if same-role parents must be supported
+      if (!userId || (partner && !(await addParent(partner, partnerHash, role === 'anne' ? 'baba' : 'anne', [], userId)))) {
         await client.query('ROLLBACK');
         return reply.code(409).send({ error: 'Email already registered' });
       }
-      const userId = rows[0].id;
-      await client.query('INSERT INTO user_interests (user_id, interest_id) SELECT $1, unnest($2::int[])', [userId, interests]);
       for (const c of children) {
         const child = await client.query(
           `INSERT INTO children (user_id, name, gender, birth_date, school, disability, development_goals)
@@ -90,7 +131,7 @@ export function buildApp({ db, jwtSecret, logger = false }) {
         ]);
       }
       await client.query('COMMIT');
-      return reply.code(201).send({ token: app.jwt.sign({ id: userId, email }) });
+      return reply.code(201).send({ token: app.jwt.sign({ id: userId, email, familyId: userId }) });
     } catch (err) {
       await client.query('ROLLBACK');
       // 23503 = foreign key violation: an interest id that does not exist
@@ -103,11 +144,12 @@ export function buildApp({ db, jwtSecret, logger = false }) {
 
   app.post('/api/login', { schema: credentials }, async (req, reply) => {
     const email = req.body.email.toLowerCase();
-    const { rows } = await db.query('SELECT id, password_hash FROM users WHERE email = $1', [email]);
+    // family_id is set only on a partner account; children belong to the family owner
+    const { rows } = await db.query('SELECT id, password_hash, COALESCE(family_id, id) AS family_id FROM users WHERE email = $1', [email]);
     if (!rows.length || !(await bcrypt.compare(req.body.password, rows[0].password_hash))) {
       return reply.code(401).send({ error: 'Invalid email or password' });
     }
-    return { token: app.jwt.sign({ id: rows[0].id, email }) };
+    return { token: app.jwt.sign({ id: rows[0].id, email, familyId: rows[0].family_id }) };
   });
 
   app.get('/api/me', async (req, reply) => {
@@ -116,7 +158,7 @@ export function buildApp({ db, jwtSecret, logger = false }) {
     } catch {
       return reply.code(401).send({ error: 'Unauthorized' });
     }
-    return { email: req.user.email };
+    return { email: req.user.email, familyId: req.user.familyId };
   });
 
   return app;
