@@ -95,7 +95,7 @@ export default function WeeklyPlan({ token, childId, name, onClose }: {
       method: 'POST', headers: { ...headers, 'Content-Type': 'application/json' }, body: JSON.stringify({ checkIn }),
     });
     if (!response.ok) return response.status === 422
-      ? 'Evdeki malzemelerle uygun etkinlik bulamadık. Malzeme ekleyip tekrar dener misin?'
+      ? `${name} için uygun etkinlik bulamadık. Etkinliklerimiz şimdilik 3–6 yaş için; evdeki malzemeleri de kontrol edebilirsin.`
       : 'Plan hazırlanamadı. Birazdan tekrar dener misin?';
     setPlan(await response.json());
   }} />;
