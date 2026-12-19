@@ -193,9 +193,12 @@ Kayıt isteği 0–18 yaşındaki tüm çocuklar için `developmentAnswers` alan
 
 Şema `backend/src/db/migrations/` altındaki numaralı SQL dosyalarıyla yönetilir (`backend/src/db/migrate.js`). Backend her açılışta:
 
-- `schema_migrations` tablosunu oluşturur (yoksa) ve henüz uygulanmamış dosyaları ad sırasıyla çalıştırır.
+- Uygulanan dosya adlarını `biltag_migration_history` şemasının açıklamasından okur ve bekleyen dosyaları ad sırasıyla çalıştırır.
+- Eski `schema_migrations` tablosu varsa dosya adlarını aynı transaction içinde şema açıklamasına aktarır ve tabloyu kaldırır. Eski sürümden geçerken tabloyu backend'in taşıması için yerinde bırak.
 - Tüm bekleyen dosyaları tek transaction içinde uygular; biri hata verirse hiçbiri uygulanmaz ve backend açılmaz.
 - Aynı anda birden fazla backend açılırsa advisory lock sayesinde migration'ları yalnızca biri çalıştırır.
+
+İlk kurulum ve eski tablodan geçiş için backend'in veritabanında şema oluşturma yetkisi gerekir. Veritabanı yedeklerine `biltag_migration_history` şemasını dahil et.
 
 Kurallar:
 
