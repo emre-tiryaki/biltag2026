@@ -33,7 +33,7 @@ export default function Dashboard({ request, email, onLogout, logoutPending, log
   }, [request, attempt]);
 
   function updateChild(saved: ChildSummary) {
-    setChildren((profiles) => profiles?.map((child) => child.id === saved.id ? saved : child));
+    setChildren((profiles) => profiles?.map((child) => child.id === saved.id ? { ...child, ...saved } : child));
   }
 
   if (profileOpen) return (
@@ -45,7 +45,10 @@ export default function Dashboard({ request, email, onLogout, logoutPending, log
   );
 
   if (planChild) return (
-    <WeeklyPlan request={request} childId={planChild.id} name={childName(planChild)} onClose={() => setPlanChild(undefined)} />
+    <WeeklyPlan request={request} childId={planChild.id} name={childName(planChild)} onClose={() => {
+      setPlanChild(undefined);
+      setAttempt((value) => value + 1);
+    }} />
   );
 
   if (activeChild) return (
@@ -95,6 +98,18 @@ export default function Dashboard({ request, email, onLogout, logoutPending, log
               <p className="duo-muted ma-goal-empty">
                 {child.assessmentCompleted ? 'Henüz hedef seçilmedi.' : 'Testi çöz, hedefleri birlikte belirleyelim!'}
               </p>
+            )}
+            {child.weekProgress && (
+              <>
+                <h3 className="ma-section-label">Bu hafta</h3>
+                <div className="ma-child-progress">
+                  <div className="duo-progress" role="progressbar" aria-label={`${childName(child)} haftalık plan ilerlemesi`}
+                    aria-valuemin={0} aria-valuemax={child.weekProgress.total} aria-valuenow={child.weekProgress.done}>
+                    <div className="duo-progress__fill" style={{ width: `${(child.weekProgress.done / child.weekProgress.total) * 100}%` }} />
+                  </div>
+                  <span className="duo-chip duo-chip--streak">🔥 {child.weekProgress.done}/{child.weekProgress.total} gün</span>
+                </div>
+              </>
             )}
             {child.assessmentCompleted && (
               <button className="duo-btn duo-btn--primary duo-btn--block" onClick={() => setPlanChild(child)}>

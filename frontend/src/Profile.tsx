@@ -12,6 +12,8 @@ export type ChildSummary = {
   age: number;
   assessmentCompleted: boolean;
   developmentGoals: string[];
+  // this week's plan for this child only; null before a plan exists
+  weekProgress?: { done: number; total: number } | null;
 };
 
 type Parent = {
