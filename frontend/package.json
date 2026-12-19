@@ -6,7 +6,7 @@
     "dev": "vite --host 0.0.0.0",
     "typecheck": "tsc --noEmit",
     "build": "tsc --noEmit && vite build",
-    "test": "node --test src/quiz/quizLogic.test.ts src/quiz/DurationWheel.test.mjs src/validation.test.ts src/DevelopmentAssessment.test.mjs"
+    "test": "node --test src/quiz/quizLogic.test.ts src/quiz/DurationWheel.test.mjs src/validation.test.ts src/DevelopmentAssessment.test.mjs src/scenes/ActivityScene.test.mjs"
   },
   "dependencies": {
     "react": "^19.3.1",
