@@ -30,7 +30,7 @@ export async function currentPlan({ db, childId, familyId, today, checkIn, ask, 
   if (existing) return existing;
 
   const age = ageOn(child.birthDate, today);
-  const suitable = await plans.suitableDomains(db, childId, age);
+  const suitable = await plans.suitableDomains(db, childId);
   if (!suitable.length) throw noSuitableActivity();
   const rules = {
     allowed: DEVELOPMENT_GOALS.filter((goal) => suitable.includes(goal)),

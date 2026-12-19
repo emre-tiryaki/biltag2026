@@ -189,7 +189,7 @@ Birincil anahtar `(child_id, interest_id)`.
 
 ### `activities`
 
-**Amaç:** Haftalık planın etkinlik havuzu. `005_seed_activities.sql` ile eklenen ve `006_complete_activity_catalog.sql` ile tamamlanan katalog, 3–6 yaş için altı gelişim alanının her birinde altı etkinlik içerir. Zorluk seviyeleri 1–3 arasındadır. Öz bakım etkinliklerinin ev malzemeleri de kayıt ekranında seçilebilir. Katalog değişiklikleri yeni bir migration ile yapılır.
+**Amaç:** Haftalık planın etkinlik havuzu. `005_seed_activities.sql` ile eklenen, `006_complete_activity_catalog.sql` ile tamamlanan, `007_widen_activity_ages.sql` ile basit etkinlikleri 2 yaşa açılan ve `008_expand_activity_catalog.sql` ile 0–12 yaşa genişletilen katalog, altı gelişim alanının her birinde en az on iki etkinlik içerir. Her alanda malzeme gerektirmeyen ve bütün engel durumlarına (Diğer dahil) uyarlama notuyla uygun işaretlenmiş iki etkinlik vardır; bu sayede hiçbir çocuk için plan etkinliksiz kalmaz. Zorluk seviyeleri 1–3 arasındadır. Öz bakım etkinliklerinin ev malzemeleri de kayıt ekranında seçilebilir. Katalog değişiklikleri yeni bir migration ile yapılır.
 
 | Kolon | Tip | Kısıtlar | Açıklama |
 |---|---|---|---|
@@ -219,7 +219,7 @@ Birincil anahtar `(child_id, interest_id)`.
 | `activity_id` | Gün ilk açıldığında seçilen etkinlik. `NULL` ise gün henüz açılmamıştır. Sonraki açılışlar aynı etkinliği döner. |
 | `feedback` | `kolay`, `uygun` veya `zor`. Yalnızca açılmış günde verilebilir (`CHECK`). |
 
-**Etkinlik seçimi:** Uygun etkinlikler yaşı tutan, gereken bütün malzemeleri evde olan ve (çocuğun engel durumu varsa) o engele açıkça uygun işaretlenmiş etkinliklerdir. Bu koşullar gevşetilmez. Sıralama: önce çocuğun daha önce hiçbir güne sabitlenmemiş etkinlikleri, sonra zorluğu günün zorluğuna yakın olanlar, sonra çocuğun ilgi alanlarıyla en çok örtüşenler.
+**Etkinlik seçimi:** Uygun etkinlikler gereken bütün malzemeleri evde olan ve (çocuğun engel durumu varsa) o engele açıkça uygun işaretlenmiş etkinliklerdir. Bu koşullar gevşetilmez. Yaş bir filtre değildir: hiçbir etkinliğin aralığına girmeyen çocuğa da yaşına en yakın etkinlikler önerilir. Sıralama: önce yaş aralığına en yakın olanlar (aralığın içindekiler en önde), sonra çocuğun daha önce hiçbir güne sabitlenmemiş etkinlikleri, sonra zorluğu günün zorluğuna yakın olanlar, sonra çocuğun ilgi alanlarıyla en çok örtüşenler.
 
 **Geçerli plan:** Tam 7 gün. Yalnızca çocuk için uygun etkinliği olan alanlar kullanılır. Uygun etkinliği olan her seçili hedef en az bir kez yer alır ve bu hedefler toplamda en az 4 gündür. Hedef yoksa tüm uygun alanlar kullanılabilir. Birden fazla alan varsa aynı alan iki gün üst üste gelmez. Gemini'nin yanıtı bu kurallarla doğrulanır. Yanıt geçersizse, hata verirse ya da 10 saniyede gelmezse aynı kurallara uyan yedek plan kurulur. Yedek planın zorluğu son 14 gündeki son geri bildirimden gelir: o günün zorluğu `kolay` ile bir artar, `zor` ile bir azalır (1–3). Geri bildirim yoksa zorluk 2'dir.
 

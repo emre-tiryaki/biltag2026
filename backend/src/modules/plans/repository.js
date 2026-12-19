@@ -1,15 +1,18 @@
 // `q` is the pool or a transaction client: anything with query(sql, params).
 
-// Activities child $1 aged $2 may do. Never relaxed: the age fits, every material is at the
-// family's home (on the owner row), and a disability needs an explicit suitability row.
+// Activities child $1 may do. Never relaxed: every material is at the family's home (on the
+// owner row), and a disability needs an explicit suitability row. Age is not a filter: activities
+// nearest the child's age are preferred (see AGE_GAP), so every age gets suggestions.
 const SUITABLE = `
   FROM activities a
   JOIN children c ON c.id = $1
   JOIN users u ON u.id = c.user_id
   LEFT JOIN activity_disabilities ad ON ad.activity_id = a.id AND ad.disability = c.disability
-  WHERE $2::int BETWEEN a.min_age AND a.max_age
-    AND a.materials <@ u.materials
+  WHERE a.materials <@ u.materials
     AND (c.disability IS NULL OR ad.activity_id IS NOT NULL)`;
+
+// Years child aged $2 is outside the activity's range; 0 when the age fits.
+const AGE_GAP = 'greatest(a.min_age - $2::int, $2::int - a.max_age, 0)';
 
 const DAY_COLUMNS = `
   d.plan_id, d.date::text AS date, d.domain, d.difficulty, d.reason, d.feedback,
@@ -36,17 +39,18 @@ const toDay = (row) => ({
   },
 });
 
-export async function suitableDomains(q, childId, age) {
-  const { rows } = await q.query(`SELECT DISTINCT a.domain ${SUITABLE}`, [childId, age]);
+export async function suitableDomains(q, childId) {
+  const { rows } = await q.query(`SELECT DISTINCT a.domain ${SUITABLE}`, [childId]);
   return rows.map((row) => row.domain);
 }
 
-// Best suitable activity for the day: not done by this child before, then nearest difficulty,
-// then most shared interests. Returns its id, or undefined when none is suitable.
+// Best suitable activity for the day: nearest the child's age, then not done by this child
+// before, then nearest difficulty, then most shared interests. Returns its id, or undefined when none is suitable.
 export async function pickActivity(q, { childId, age, domain, difficulty }) {
   const { rows } = await q.query(
     `SELECT a.id ${SUITABLE} AND a.domain = $3
      ORDER BY
+       ${AGE_GAP},
        EXISTS (SELECT 1 FROM plan_days pd JOIN weekly_plans wp ON wp.id = pd.plan_id
                WHERE wp.child_id = c.id AND pd.activity_id = a.id),
        abs(a.difficulty - $4::int),

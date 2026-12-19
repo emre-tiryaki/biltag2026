@@ -34,7 +34,7 @@ const FIXTURES = [
   // title, domain, difficulty, min_age, max_age, materials, interests, disabilities { name: note }
   ['dil-hamur', LANG, 1, 3, 6, ['Oyun hamuru'], [], {}],
   ['dil-top', LANG, 3, 3, 6, ['Top'], ['Müzik'], {}], // Top is not at home
-  ['dil-buyuk', LANG, 3, 5, 6, [], ['Müzik'], {}], // too old for a 4-year-old
+  ['dil-buyuk', LANG, 3, 5, 6, [], ['Müzik'], {}], // above a 4-year-old's age
   ['dil-muzik', LANG, 3, 3, 6, [], ['Müzik'], {}],
   ['dil-sessiz', LANG, 3, 3, 6, [], [], {}],
   ['kaba-isitme', GROSS, 2, 3, 6, [], [], { İşitme: 'Hareketi göstererek anlatın.' }],
@@ -119,25 +119,43 @@ const rate = (headers, id, date, feedback) => app.inject({
   method: 'PUT', url: `/api/children/${id}/weekly-plan/days/${date}/feedback`, headers, payload: { feedback },
 });
 
-test('seed provides six activities per domain for ages 3–6', { skip }, () => {
+test('seed covers every domain and difficulty for ages 0–12', { skip }, () => {
   for (const domain of DEVELOPMENT_GOALS) {
     const own = seed.filter((a) => a.domain === domain);
-    assert.equal(own.length, 6, domain);
+    assert.ok(own.length >= 12, domain);
     assert.ok(new Set(own.map((a) => a.difficulty)).size === 3, `${domain} difficulties`);
-    if (domain !== SELF) {
-      assert.ok(own.some((a) => a.materials.length === 0), `${domain} needs a material-free activity`);
-    }
+    assert.ok(own.some((a) => a.min_age === 0), `${domain} has a baby activity`);
+    assert.ok(own.some((a) => a.max_age >= 10), `${domain} has a school-age activity`);
   }
   for (const a of seed) {
-    assert.ok(a.min_age >= 3 && a.max_age <= 6, a.title);
+    assert.ok(a.min_age >= 0 && a.max_age <= 12, a.title);
     assert.ok(a.materials.every((m) => seed.materialNames.includes(m)), `${a.title} materials`);
     assert.ok(a.interests.every((i) => seed.interestNames.includes(i)), `${a.title} interests`);
-    assert.ok(a.disabilities.every((d) => DISABILITIES.includes(d) && d !== 'Diğer'), `${a.title} disabilities`);
+    assert.ok(a.disabilities.every((d) => DISABILITIES.includes(d)), `${a.title} disabilities`);
+  }
+});
+
+// The plan never fails for lack of an activity: with no materials at home and any disability,
+// every domain still has one.
+test('seed has a material-free activity in every domain for every disability', { skip }, () => {
+  for (const domain of DEVELOPMENT_GOALS) {
+    for (const disability of [null, ...DISABILITIES]) {
+      assert.ok(seed.some((a) => a.domain === domain && a.materials.length === 0
+        && (disability === null || a.disabilities.includes(disability))), `${domain} / ${disability}`);
+    }
   }
 });
 
 test('self-care activities list the household supplies they use', { skip }, () => {
-  assert.deepEqual(Object.fromEntries(seed.filter((a) => a.domain === SELF).map((a) => [a.title, a.materials])), {
+  const supplies = Object.fromEntries(seed.filter((a) => a.domain === SELF).map((a) => [a.title, a.materials]));
+  assert.deepEqual({
+    'El yıkama adımları': supplies['El yıkama adımları'],
+    'Diş fırçalama şarkısı': supplies['Diş fırçalama şarkısı'],
+    'Oyuncakları yerleştir': supplies['Oyuncakları yerleştir'],
+    'Montunu kendin giy': supplies['Montunu kendin giy'],
+    'Sofrayı kurmaya yardım': supplies['Sofrayı kurmaya yardım'],
+    'Giyinme sırası': supplies['Giyinme sırası'],
+  }, {
     'El yıkama adımları': ['Su', 'Sabun', 'El havlusu'],
     'Diş fırçalama şarkısı': ['Diş fırçası', 'Diş macunu'],
     'Oyuncakları yerleştir': ['Oyuncaklar'],
@@ -202,7 +220,7 @@ test('activity choice: hard rules, then not done, nearest difficulty, interests;
     assert.equal(res.statusCode, 200, res.body);
     return res.json().activity.title;
   };
-  // dil-top (no ball at home) and dil-buyuk (age 5+) are never chosen
+  // dil-top (no ball at home) is never chosen; dil-buyuk (age 5+) loses to activities that fit the age
   assert.equal(await title('2026-12-19'), 'dil-muzik'); // difficulty 3 and matches interest
   assert.equal(await title('2026-12-19', partner), 'dil-muzik', 'same day, same activity');
   assert.equal((await open(owner, id, '2026-12-20')).statusCode, 400, 'future day');
@@ -236,13 +254,31 @@ test('disability: only explicitly suitable activities, with the adaptation note'
   assert.equal(res.json().activity.adaptationNote, 'Hareketi göstererek anlatın.');
 });
 
+// unreachable with the real catalog (see the material-free coverage test); the fixtures lack it
 test('no suitable activity in any domain is a clear error', { skip }, async () => {
-  const { owner, ids: [other, old] } = await family([child({ disability: 'Diğer' }), child({ birthDate: '2018-01-10' })]);
-  for (const id of [other, old]) {
-    const res = await getPlan(owner, id);
-    assert.equal(res.statusCode, 422);
-    assert.deepEqual(res.json(), { error: 'No suitable activities for this child' });
+  const { owner, ids: [id] } = await family([child({ disability: 'Diğer' })]);
+  const res = await getPlan(owner, id);
+  assert.equal(res.statusCode, 422);
+  assert.deepEqual(res.json(), { error: 'No suitable activities for this child' });
+});
+
+test('age outside every range still gets the activities nearest the age', { skip }, async () => {
+  setToday('2026-12-19');
+  geminiReply = async () => { throw new Error('down'); };
+  // 2 and 8 years old: no fixture fits either; the fallback starts with the goal, Dil
+  const { owner, ids: [young, old] } = await family([
+    child({ birthDate: '2024-06-01', developmentGoals: [LANG] }),
+    child({ birthDate: '2018-01-10', developmentGoals: [LANG] }),
+  ]);
+  const titles = [];
+  for (const id of [young, old]) {
+    assert.equal((await getPlan(owner, id)).statusCode, 200);
+    const res = await open(owner, id, '2026-12-19');
+    assert.equal(res.statusCode, 200, res.body);
+    titles.push(res.json().activity.title);
   }
+  assert.notEqual(titles[0], 'dil-buyuk', 'a 3–6 activity is nearer a 2-year-old than a 5–6 one');
+  assert.ok(titles[1].startsWith('dil-'));
 });
 
 test('fallback: Gemini errors stay hidden from the parent but are logged', { skip }, async () => {
