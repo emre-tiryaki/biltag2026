@@ -1,1 +1,38 @@
 # biltag2026
+
+> Teknoloji yığını henüz kesinleşmedi. Aşağıdaki kurallar yığından bağımsızdır ve her katkıda geçerlidir.
+
+## Branch ve commit kuralları
+
+- Her iş ayrı bir branch'te yapılır: `feat/...`, `fix/...`, `docs/...`, `chore/...`, `test/...`.
+- `main`'e doğrudan commit veya merge **yasaktır**. Değişiklikler yalnızca Pull Request ile girer.
+- Her adım ayrı commit'lenir. Bir commit = bir mantıksal değişiklik.
+- Commit mesajları [Conventional Commits](https://www.conventionalcommits.org/) biçimindedir: `feat: ...`, `fix: ...`, `test: ...`, `docs: ...`, `refactor: ...`, `chore: ...`.
+- PR açmadan önce tüm testler ve lint yerelde geçmelidir.
+
+## Geliştirme akışı
+
+Her özellik ve düzeltme bu dört adımla, bu sırayla yapılır. Her adım kendi commit'idir.
+
+1. **Minimum kod** — Özelliğin iskeletini en az kodla kur: imzalar, tipler, boş/sabit dönüşler. Amaç arayüzü netleştirmek. (`feat: add X skeleton`)
+2. **Testlerin tamamı** — Beklenen davranışın tüm testlerini yaz: mutlu yol, sınır durumlar, hata durumları. Testler bu aşamada kırmızıdır. (`test: add X tests`)
+3. **Tam kod** — Tüm testleri geçirecek gerçek implementasyonu yaz. Testleri koda uydurmak için değiştirme. (`feat: implement X`)
+4. **Test gözden geçirme** — Testleri yeniden oku: eksik senaryo, gereksiz/tekrarlı test, implementasyona fazla bağlı test var mı? Düzelt, tüm testleri tekrar çalıştır. (`test: review X tests`)
+
+## Temiz kod talimatları
+
+Hızlı ama temiz kalmak için:
+
+- **Önce sil, sonra ekle.** Gereksiz kod, yorum ve bağımlılık bırakma. Kullanılmayan kod hemen silinir.
+- **İstenmeyeni yazma (YAGNI).** "İleride lazım olur" diye seçenek, soyutlama veya config ekleme.
+- **Var olanı kullan.** Yeni yardımcı yazmadan önce kod tabanına, standart kütüphaneye ve kurulu bağımlılıklara bak.
+- **Küçük fonksiyonlar.** Bir fonksiyon tek iş yapar; ekrana sığmıyorsa böl.
+- **Anlamlı isimler.** İsim ne yaptığını söylesin; kısaltma uydurma (`cfg`, `tmp2` yok).
+- **Erken dönüş.** İç içe `if` yerine guard clause kullan.
+- **Sihirli değer yok.** Sabitleri isimlendir.
+- **Yorum "neden"i anlatır,** "ne"yi kod anlatır.
+- **Hata yutulmaz.** Hatalar ya ele alınır ya da yukarı iletilir; dış girdiler sınırda doğrulanır.
+- **Sır commit'lenmez.** API anahtarı, şifre ve `.env` dosyaları repoya girmez.
+- **Formatter ve linter zorunlu.** Stil tartışması yapılmaz, araç karar verir.
+- **Küçük PR.** Bir PR tek konuya odaklanır ve kolay incelenebilir boyutta tutulur.
+- **İzci kuralı.** Dokunduğun dosyayı bulduğundan biraz daha temiz bırak, ama konu dışı büyük refactor'ı ayrı PR'da yap.
