@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import Register from './Register';
+import Dashboard from './Dashboard';
 
 const errorText: Record<number, string> = {
   400: 'E-postanı ve en az 8 karakterlik şifreni kontrol et.',
@@ -15,10 +16,14 @@ export default function App() {
 
   useEffect(() => {
     if (!token) return;
-    fetch('/api/me', { headers: { Authorization: `Bearer ${token}` } })
+    const controller = new AbortController();
+    fetch('/api/me', { headers: { Authorization: `Bearer ${token}` }, signal: controller.signal })
       .then((r) => (r.ok ? r.json() : Promise.reject()))
       .then((d) => setMe(d.email))
-      .catch(() => logout());
+      .catch(() => {
+        if (!controller.signal.aborted) logout();
+      });
+    return () => controller.abort();
   }, [token]);
 
   function saveToken(t: string) {
@@ -49,65 +54,59 @@ export default function App() {
 
   if (registering && !token) return <Register onToken={saveToken} onClose={() => setRegistering(false)} />;
 
+  const header = (
+    <header className="ma-header">
+      <div className="ma-brand">
+        <img src="/logo.svg" alt="" />
+        minik adımlar
+      </div>
+    </header>
+  );
+
+  if (token && me) return <Dashboard key={token} token={token} email={me} onLogout={logout} header={header} />;
+
   return (
     <>
-      <header className="ma-header">
-        <div className="ma-brand">
-          <img src="/logo.svg" alt="" />
-          minik adımlar
-        </div>
-      </header>
-
-      {token && me ? (
-        <main className="ma-main">
-          <img className="ma-hero" src="/logo.svg" alt="" />
-          <h1 className="duo-title">Hoş geldin!</h1>
-          <p className="duo-muted">{me} olarak giriş yaptın. Bugün yeni bir minik adım atalım mı?</p>
-          <button className="duo-btn duo-btn--ghost duo-btn--block" onClick={logout}>
-            Çıkış yap
+      {header}
+      <main className="ma-main">
+        <h1 className="duo-title">Tekrar hoş geldin!</h1>
+        <form onSubmit={submit}>
+          <label className="duo-field">
+            <span className="sr-only">E-posta</span>
+            <input
+              className={`duo-input${error ? ' duo-input--error' : ''}`}
+              name="email"
+              type="email"
+              placeholder="E-posta"
+              required
+              autoComplete="email"
+            />
+          </label>
+          <label className="duo-field">
+            <span className="sr-only">Şifre</span>
+            <input
+              className={`duo-input${error ? ' duo-input--error' : ''}`}
+              name="password"
+              type="password"
+              placeholder="Şifre"
+              required
+              minLength={8}
+              autoComplete="current-password"
+            />
+          </label>
+          {error && (
+            <p className="duo-error" role="alert">
+              {error}
+            </p>
+          )}
+          <button className="duo-btn duo-btn--primary duo-btn--block" type="submit">
+            Giriş yap
           </button>
-        </main>
-      ) : (
-        <main className="ma-main">
-          <h1 className="duo-title">Tekrar hoş geldin!</h1>
-          <form onSubmit={submit}>
-            <label className="duo-field">
-              <span className="sr-only">E-posta</span>
-              <input
-                className={`duo-input${error ? ' duo-input--error' : ''}`}
-                name="email"
-                type="email"
-                placeholder="E-posta"
-                required
-                autoComplete="email"
-              />
-            </label>
-            <label className="duo-field">
-              <span className="sr-only">Şifre</span>
-              <input
-                className={`duo-input${error ? ' duo-input--error' : ''}`}
-                name="password"
-                type="password"
-                placeholder="Şifre"
-                required
-                minLength={8}
-                autoComplete="current-password"
-              />
-            </label>
-            {error && (
-              <p className="duo-error" role="alert">
-                {error}
-              </p>
-            )}
-            <button className="duo-btn duo-btn--primary duo-btn--block" type="submit">
-              Giriş yap
-            </button>
-          </form>
-          <button className="duo-link" onClick={() => setRegistering(true)}>
-            Hesabın yok mu? Kayıt ol
-          </button>
-        </main>
-      )}
+        </form>
+        <button className="duo-link" onClick={() => setRegistering(true)}>
+          Hesabın yok mu? Kayıt ol
+        </button>
+      </main>
     </>
   );
 }

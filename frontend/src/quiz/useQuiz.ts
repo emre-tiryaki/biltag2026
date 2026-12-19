@@ -14,6 +14,19 @@ export function useQuiz(steps: QuizStep[], onFinish: (results: QuizResult[]) => 
     e.preventDefault();
     if (busy) return;
     const next = advance(state, steps);
+    const prepare = steps[state.index]?.prepare;
+    if (next.state.index !== state.index && prepare) {
+      setError('');
+      setBusy(true);
+      try {
+        await prepare();
+      } catch {
+        setError('Bu adım tamamlanamadı. Tekrar dener misiniz?');
+        return;
+      } finally {
+        setBusy(false);
+      }
+    }
     setState(next.state);
     if (!next.finish) return;
     setError('');
@@ -34,8 +47,11 @@ export function useQuiz(steps: QuizStep[], onFinish: (results: QuizResult[]) => 
     count: steps.length,
     isLast: state.index === steps.length - 1,
     feedback: state.feedback,
-    canBack: canGoBack(state, steps),
-    back: () => setState({ ...state, index: state.index - 1 }),
+    canBack: !busy && canGoBack(state, steps),
+    back: () => {
+      setError('');
+      setState({ ...state, index: state.index - 1 });
+    },
     submit,
     busy,
     error,

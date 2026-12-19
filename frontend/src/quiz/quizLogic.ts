@@ -1,6 +1,14 @@
 import type { ReactNode } from 'react';
 
-export type QuizStep = { title: string; body: ReactNode; valid: boolean; check?: () => boolean };
+export type QuizStep = {
+  title: string;
+  body: ReactNode;
+  valid: boolean;
+  check?: () => boolean;
+  prepare?: () => Promise<void>;
+  inlineContinueLabel?: string;
+  progress?: { value: number; total: number; label: string };
+};
 export type QuizResult = { index: number; correct: boolean };
 export type QuizState = { index: number; feedback: 'correct' | 'wrong' | null; results: QuizResult[] };
 

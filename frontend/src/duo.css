@@ -213,6 +213,56 @@ body {
 .ma-hint { margin: -12px 0 16px; }
 .ma-interest { display: flex; flex-direction: column; align-items: center; gap: 8px; width: 100%; }
 .ma-interest__icon { font-size: 48px; line-height: 1; }
+/* ---------- minik adımlar: development assessment ---------- */
+.ma-assessment-intro { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.ma-assessment-intro__icon { font-size: 56px; line-height: 1; }
+.ma-assessment-intro h2 { margin: 0; font-size: 24px; font-weight: 800; }
+.ma-assessment-intro p { margin: 0; }
+.ma-inline-continue .duo-btn { width: 100%; max-width: 400px; }
+.ma-assessment-options { display: grid; gap: 12px; width: 100%; max-width: 400px; margin: 0 auto; }
+.ma-assessment-options .duo-choice { justify-content: center; }
+.ma-goal-check { font-size: 22px; font-weight: 900; line-height: 1; }
+.ma-goal-tag {
+  border-radius: 999px; padding: 4px 10px; background: var(--duo-blue); color: var(--duo-bg);
+  font-size: 12px; font-weight: 800; letter-spacing: .8px; text-transform: uppercase;
+}
+.ma-goal-detail { font-size: 13px; font-weight: 800; color: var(--duo-text-muted); }
+.ma-goal-detail--priority { color: var(--duo-orange); }
+.ma-disclaimer { font-size: 15px; }
+
+/* ---------- minik adımlar: dashboard ---------- */
+.ma-child-profile { margin-bottom: 24px; text-align: left; }
+.ma-child-profile__head { display: flex; align-items: center; gap: 16px; margin-bottom: 8px; }
+.ma-child-profile__avatar {
+  display: grid; place-items: center; width: 64px; height: 64px; flex: none; font-size: 36px;
+  background: var(--duo-blue-bg); border: 2px solid var(--duo-blue-light); border-radius: 999px;
+}
+.ma-child-profile h2 { margin: 0; font-size: 24px; font-weight: 800; }
+.ma-section-label {
+  margin: 24px 0 12px; font-size: 15px; font-weight: 800; letter-spacing: .8px;
+  text-transform: uppercase; color: var(--duo-text-muted);
+}
+.ma-goal-list { display: flex; flex-wrap: wrap; gap: 8px; list-style: none; padding: 0; margin: 0 0 16px; }
+.ma-goal-list li {
+  padding: 6px 12px; font-size: 15px; font-weight: 800; color: var(--duo-green-shadow);
+  background: var(--duo-green-bg); border: 2px solid var(--duo-green-light); border-radius: 999px;
+}
+.ma-goal-empty { margin: 0 0 16px; }
+
+/* activity program */
+.ma-program-note { margin: 0 0 12px; font-weight: 800; color: var(--duo-green-shadow); }
+.ma-activities { display: grid; gap: 12px; list-style: none; padding: 0; margin: 0; text-align: left; }
+.ma-activities li {
+  display: flex; gap: 12px; align-items: flex-start; padding: 16px;
+  border: 2px solid var(--duo-border); border-radius: var(--duo-radius); box-shadow: 0 var(--duo-lip) 0 var(--duo-border);
+}
+.ma-activities__num {
+  display: grid; place-items: center; width: 36px; height: 36px; flex: none; font-weight: 900; color: var(--duo-bg);
+  background: var(--duo-gold); border-radius: 999px; box-shadow: 0 3px 0 var(--duo-gold-shadow);
+}
+.ma-activities strong { display: block; font-weight: 800; }
+.ma-activities__goal { display: block; margin-top: 2px; font-size: 13px; font-weight: 800; letter-spacing: .8px; text-transform: uppercase; color: var(--duo-blue); }
+.ma-activities p { margin: 8px 0 0; color: var(--duo-text-muted); }
 
 /* birth date calendar */
 .ma-cal { padding: 16px; }

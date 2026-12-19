@@ -4,10 +4,11 @@ import Choice from './quiz/Choice';
 import QuizShell from './quiz/QuizShell';
 import { useQuiz, type QuizStep } from './quiz/useQuiz';
 import { badName, childDateError, MAX_PARENT_AGE, okName, parentDateError } from './validation';
+import { childAge, assessmentSteps, type AssessmentDraft } from './DevelopmentAssessment';
 
 type Interest = { id: number; name: string; icon: string };
 // undefined = not answered yet; null = "gitmiyor" / "yok"
-type Child = { name: string; gender?: 'kiz' | 'erkek'; birthDate: string; school?: 'anaokulu' | 'ilkokul' | null; disability?: string | null; interests: number[]; developmentGoals: string[] };
+type Child = { name: string; gender?: 'kiz' | 'erkek'; birthDate: string; school?: 'anaokulu' | 'ilkokul' | null; disability?: string | null; interests: number[]; assessment?: AssessmentDraft };
 
 const SCHOOLS = [
   { value: null, label: '🏠 Gitmiyor' },
@@ -24,15 +25,6 @@ const GENDERS = [
 ] as const;
 // keep in sync with DISABILITIES in backend/src/app.js
 const DISABILITIES = ['İşitme', 'Görme', 'Fiziksel', 'Otizm', 'Dikkat eksikliği', 'Öğrenme güçlüğü', 'Down sendromu', 'Diğer'];
-// keep in sync with DEVELOPMENT_GOALS in backend/src/app.js
-const DEVELOPMENT_GOALS = [
-  { id: 1, name: 'Bilişsel Gelişim', icon: '🧠' },
-  { id: 2, name: 'Dil Gelişimi', icon: '💬' },
-  { id: 3, name: 'İnce Motor Gelişimi', icon: '✂️' },
-  { id: 4, name: 'Kaba Motor Gelişimi', icon: '⚽' },
-  { id: 5, name: 'Sosyal ve Duygusal Gelişim', icon: '🤝' },
-  { id: 6, name: 'Öz Bakım Becerileri', icon: '🪥' },
-];
 const MAX_CHILDREN = 10;
 const errorText: Record<number, string> = {
   400: 'Bilgilerden biri eksik ya da hatalı. Geri dönüp kontrol eder misin?',
@@ -76,7 +68,7 @@ export default function Register({ onToken, onClose }: { onToken: (t: string) =>
     setChildCount(value);
     const n = Number(value);
     if (Number.isInteger(n) && n >= 1 && n <= MAX_CHILDREN)
-      setChildren((cs) => Array.from({ length: n }, (_, i) => cs[i] ?? { name: '', birthDate: '', interests: [], developmentGoals: [] }));
+      setChildren((cs) => Array.from({ length: n }, (_, i) => cs[i] ?? { name: '', birthDate: '', interests: [] }));
   }
   const countValid = children.length > 0 && Number(childCount) === children.length;
   const setChild = (i: number, patch: Partial<Child>) =>
@@ -203,6 +195,7 @@ export default function Register({ onToken, onClose }: { onToken: (t: string) =>
     ...children.flatMap((c, i): QuizStep[] => {
       const label = `${children.length > 1 ? `${i + 1}. ç` : 'Ç'}ocuğ${family ? 'unuzu' : 'unu'}`;
       const who = c.name.trim();
+      const age = c.birthDate ? childAge(c.birthDate, today) : 0;
       return [
         {
           title: `${label} tanıyalım: adı ne?`,
@@ -227,7 +220,12 @@ export default function Register({ onToken, onClose }: { onToken: (t: string) =>
           valid: c.birthDate !== '' && !childDateError(c.birthDate, parentDates, today),
           body: (
             <>
-              <Calendar value={c.birthDate} onChange={(birthDate) => setChild(i, { birthDate })} />
+              <Calendar value={c.birthDate} onChange={(birthDate) => {
+                if (birthDate !== c.birthDate) setChild(i, {
+                  birthDate,
+                  assessment: c.assessment && { ...c.assessment, program: undefined },
+                });
+              }} />
               {c.birthDate && errorLine(childDateError(c.birthDate, parentDates, today))}
             </>
           ),
@@ -263,12 +261,12 @@ export default function Register({ onToken, onClose }: { onToken: (t: string) =>
             </div>
           ),
         },
-        {
-          title: `${who} için gelişim hedefler${family ? 'iniz' : 'in'} neler?`,
-          valid: true,
-          body: iconChoices(DEVELOPMENT_GOALS, (goal) => c.developmentGoals.includes(goal.name),
-            (goal) => setChild(i, { developmentGoals: toggle(c.developmentGoals, goal.name) })),
-        },
+        ...assessmentSteps(
+          who,
+          c.assessment ?? { answers: [], goals: [] },
+          (assessment) => setChild(i, { assessment }),
+          { age, family },
+        ),
       ];
     }),
     {
@@ -336,7 +334,11 @@ export default function Register({ onToken, onClose }: { onToken: (t: string) =>
         email, password, firstName, lastName, role, birthDate, interests, materials,
         ...(family && { partner: { email: partner.email, password: partner.password, firstName: partner.firstName,
           lastName: partner.lastName, birthDate: partner.birthDate, interests: partner.interests } }),
-        children: children.map((c) => ({ ...c, school: c.school ?? null, disability: c.disability ?? null })),
+        children: children.map(({ assessment, ...c }) => ({
+          ...c, school: c.school ?? null, disability: c.disability ?? null,
+          developmentAnswers: assessment?.answers,
+          developmentGoals: assessment?.goals ?? [],
+        })),
       }),
     });
     const data = await res.json();

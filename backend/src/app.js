@@ -1,6 +1,7 @@
 import Fastify from 'fastify';
 import jwt from '@fastify/jwt';
 import bcrypt from 'bcryptjs';
+import { DEVELOPMENT_GOALS, activityProgram, childProfile, developmentDate, evaluateDevelopment } from './development.js';
 
 const email = { type: 'string', format: 'email', maxLength: 254 };
 const password = { type: 'string', minLength: 8, maxLength: 72 }; // bcrypt ignores bytes past 72
@@ -10,10 +11,8 @@ const role = { enum: ['anne', 'baba'] };
 const interestIds = { type: 'array', maxItems: 50, uniqueItems: true, items: { type: 'integer', minimum: 1 } };
 
 export const DISABILITIES = ['İşitme', 'Görme', 'Fiziksel', 'Otizm', 'Dikkat eksikliği', 'Öğrenme güçlüğü', 'Down sendromu', 'Diğer'];
-const DEVELOPMENT_GOALS = [
-  'Bilişsel Gelişim', 'Dil Gelişimi', 'İnce Motor Gelişimi', 'Kaba Motor Gelişimi',
-  'Sosyal ve Duygusal Gelişim', 'Öz Bakım Becerileri',
-];
+const developmentGoals = { type: 'array', maxItems: DEVELOPMENT_GOALS.length, uniqueItems: true, items: { enum: DEVELOPMENT_GOALS } };
+const developmentAnswers = { type: 'array', minItems: 12, maxItems: 12, items: { enum: [0, 1, 2, null] } };
 
 // keep in sync with frontend/src/validation.ts
 const MIN_PARENT_AGE = 18;
@@ -74,7 +73,8 @@ const registration = {
             school: { enum: [null, 'anaokulu', 'ilkokul'] },
             disability: { enum: [null, ...DISABILITIES] },
             interests: interestIds,
-            developmentGoals: { type: 'array', maxItems: DEVELOPMENT_GOALS.length, uniqueItems: true, items: { enum: DEVELOPMENT_GOALS } },
+            developmentGoals,
+            developmentAnswers,
           },
         },
       },
@@ -82,19 +82,46 @@ const registration = {
   },
 };
 
-export function buildApp({ db, jwtSecret, logger = false }) {
+export function buildApp({ db, jwtSecret, logger = false, now = () => new Date() }) {
   const app = Fastify({ logger });
   app.register(jwt, { secret: jwtSecret });
+  const today = () => developmentDate(now());
+
+  async function verifyParent(req, reply) {
+    try {
+      await req.jwtVerify();
+    } catch {
+      return reply.code(401).send({ error: 'Unauthorized' });
+    }
+  }
 
   app.get('/api/interests', async () => (await db.query('SELECT id, name, icon FROM interests ORDER BY id')).rows);
 
   app.get('/api/materials', async () => (await db.query('SELECT id, name, icon FROM materials ORDER BY id')).rows);
 
+  app.post('/api/development-assessment/preview', {
+    schema: {
+      body: { type: 'object', required: ['answers'], additionalProperties: false, properties: { answers: developmentAnswers } },
+    },
+  }, async (req, reply) => {
+    reply.header('Cache-Control', 'no-store');
+    return { recommendations: evaluateDevelopment(req.body.answers).recommendations };
+  });
+
+  app.post('/api/development-program/preview', {
+    schema: {
+      body: {
+        type: 'object', required: ['age', 'developmentGoals'], additionalProperties: false,
+        properties: { age: { type: 'integer', minimum: 0, maximum: MAX_CHILD_AGE }, developmentGoals },
+      },
+    },
+  }, async (req) => ({ program: activityProgram(req.body.age, req.body.developmentGoals) }));
+
   app.post('/api/register', { schema: registration }, async (req, reply) => {
     const { role, materials, children, partner } = req.body;
     const email = req.body.email.toLowerCase();
     if (partner?.email.toLowerCase() === email) return reply.code(400).send({ error: 'Partner email must differ' });
-    const implausible = implausibleDates(req.body);
+    const implausible = implausibleDates(req.body, today());
     if (implausible) return reply.code(400).send({ error: implausible });
     const known = await db.query('SELECT count(*)::int AS n FROM materials WHERE name = ANY($1)', [materials]);
     if (known.rows[0].n !== materials.length) return reply.code(400).send({ error: 'Unknown material' });
@@ -121,9 +148,12 @@ export function buildApp({ db, jwtSecret, logger = false }) {
       }
       for (const c of children) {
         const child = await client.query(
-          `INSERT INTO children (user_id, name, gender, birth_date, school, disability, development_goals)
-           VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id`,
-          [userId, c.name.trim(), c.gender, c.birthDate, c.school, c.disability, c.developmentGoals ?? []],
+          `INSERT INTO children (user_id, name, gender, birth_date, school, disability, development_goals, development_assessment)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id`,
+          [
+            userId, c.name.trim(), c.gender, c.birthDate, c.school, c.disability, c.developmentGoals ?? [],
+            c.developmentAnswers ? evaluateDevelopment(c.developmentAnswers) : null,
+          ],
         );
         await client.query('INSERT INTO child_interests (child_id, interest_id) SELECT $1, unnest($2::int[])', [
           child.rows[0].id,
@@ -152,13 +182,43 @@ export function buildApp({ db, jwtSecret, logger = false }) {
     return { token: app.jwt.sign({ id: rows[0].id, email, familyId: rows[0].family_id }) };
   });
 
-  app.get('/api/me', async (req, reply) => {
-    try {
-      await req.jwtVerify();
-    } catch {
-      return reply.code(401).send({ error: 'Unauthorized' });
-    }
-    return { email: req.user.email, familyId: req.user.familyId };
+  app.get('/api/me', { onRequest: verifyParent }, async (req) => ({
+    email: req.user.email, familyId: req.user.familyId,
+  }));
+
+  app.get('/api/children', { onRequest: verifyParent }, async (req, reply) => {
+    const { rows } = await db.query(
+      `SELECT id, name, birth_date::text AS birth_date, development_goals,
+              development_assessment IS NOT NULL AS assessment_completed
+       FROM children WHERE user_id = $1 ORDER BY id`,
+      [req.user.familyId ?? req.user.id],
+    );
+    reply.header('Cache-Control', 'no-store');
+    const date = today();
+    return rows.map((child) => childProfile(child, date));
+  });
+
+  app.put('/api/children/:id/development-assessment', {
+    onRequest: verifyParent,
+    schema: {
+      params: { type: 'object', required: ['id'], properties: { id: { type: 'integer', minimum: 1, maximum: 2147483647 } } },
+      body: {
+        type: 'object', required: ['answers', 'developmentGoals'], additionalProperties: false,
+        properties: { answers: developmentAnswers, developmentGoals },
+      },
+    },
+  }, async (req, reply) => {
+    const date = today();
+    const { answers, developmentGoals } = req.body;
+    const { rows } = await db.query(
+      `UPDATE children SET development_goals = $1, development_assessment = $2
+       WHERE id = $3 AND user_id = $4
+       RETURNING id, name, birth_date::text AS birth_date, development_goals, TRUE AS assessment_completed`,
+      [developmentGoals, evaluateDevelopment(answers), req.params.id, req.user.familyId ?? req.user.id],
+    );
+    if (!rows.length) return reply.code(404).send({ error: 'Child not found' });
+    reply.header('Cache-Control', 'no-store');
+    return childProfile(rows[0], date);
   });
 
   return app;
