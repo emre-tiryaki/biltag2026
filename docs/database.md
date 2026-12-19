@@ -189,7 +189,7 @@ Birincil anahtar `(child_id, interest_id)`.
 
 ### `activities`
 
-**Amaç:** Haftalık planın etkinlik havuzu. Başlangıç verisi `005_seed_activities.sql` içindedir: 3–6 yaş, her gelişim alanında 1–3 zorlukta en az 4 etkinlik. Değişiklik yeni bir migration ile yapılır (`ON CONFLICT (title) DO UPDATE`).
+**Amaç:** Haftalık planın etkinlik havuzu. `005_seed_activities.sql` ile eklenen ve `006_complete_activity_catalog.sql` ile tamamlanan katalog, 3–6 yaş için altı gelişim alanının her birinde altı etkinlik içerir. Zorluk seviyeleri 1–3 arasındadır. Öz bakım etkinliklerinin ev malzemeleri de kayıt ekranında seçilebilir. Katalog değişiklikleri yeni bir migration ile yapılır.
 
 | Kolon | Tip | Kısıtlar | Açıklama |
 |---|---|---|---|
