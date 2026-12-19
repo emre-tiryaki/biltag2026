@@ -51,24 +51,40 @@ export default function Dashboard({ token, email, onLogout, header }: {
         <img className="ma-hero" src="/logo.svg" alt="" />
         <h1 className="duo-title">Hoş geldin!</h1>
         <p className="duo-muted">{email} olarak giriş yaptın. Bugün yeni bir minik adım atalım mı?</p>
-        {!children && !loadError && <p role="status">Çocuk profilleri yükleniyor…</p>}
+        {!children && !loadError && <p className="duo-muted" role="status">Çocuk profilleri yükleniyor…</p>}
         {loadError && (
           <>
-            <p className="duo-error" role="alert">Çocuk profilleri yüklenemedi.</p>
-            <button className="duo-btn duo-btn--ghost" onClick={() => {
+            <p className="duo-error" role="alert">Çocuk profillerini getiremedik. Bağlantını kontrol edip tekrar dener misin?</p>
+            <button className="duo-btn duo-btn--ghost duo-btn--block" onClick={() => {
               setLoadError(false);
               setAttempt((value) => value + 1);
             }}>Tekrar dene</button>
           </>
         )}
         {children?.map((child) => (
-          <section className="ma-child-profile" key={child.id}>
-            <h2>{childName(child)}</h2>
-            <h3>Gelişim hedefleri</h3>
-            <button className="duo-btn duo-btn--primary duo-btn--block" onClick={() => setActiveChild(child)}>
+          <section className="duo-card ma-child-profile" key={child.id}>
+            <div className="ma-child-profile__head">
+              <span className="ma-child-profile__avatar" aria-hidden="true">🧒</span>
+              <div>
+                <h2>{childName(child)}</h2>
+                <span className="duo-muted">{child.age} yaş</span>
+              </div>
+            </div>
+            <h3 className="ma-section-label">Gelişim hedefleri</h3>
+            {child.developmentGoals.length > 0 ? (
+              <ul className="ma-goal-list">
+                {child.developmentGoals.map((goal) => <li key={goal}>{goal}</li>)}
+              </ul>
+            ) : (
+              <p className="duo-muted ma-goal-empty">
+                {child.assessmentCompleted ? 'Henüz hedef seçilmedi.' : 'Testi çöz, hedefleri birlikte belirleyelim!'}
+              </p>
+            )}
+            <button className={`duo-btn duo-btn--block ${child.assessmentCompleted ? 'duo-btn--ghost' : 'duo-btn--primary'}`}
+              onClick={() => setActiveChild(child)}>
               {child.assessmentCompleted ? 'Testi yeniden çöz' : 'Gelişim testini çöz'}
             </button>
-            <h3>Etkinlik programı</h3>
+            <h3 className="ma-section-label">Etkinlik programı</h3>
             <ActivityProgram activities={child.program} general={child.developmentGoals.length === 0} />
           </section>
         ))}

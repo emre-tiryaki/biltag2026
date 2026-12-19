@@ -123,15 +123,15 @@ export function assessmentSteps(
                   {name}
                   {selected && <span className="ma-goal-check" aria-hidden="true">✓</span>}
                   {status && status !== 'observe' && <span className="ma-goal-tag">Önerilen</span>}
-                  {status === 'priority' && <span className="ma-goal-detail">Öncelikli</span>}
+                  {status === 'priority' && <span className="ma-goal-detail ma-goal-detail--priority">🔥 Öncelikli</span>}
                   {status === 'provisional' && <span className="ma-goal-detail">Geçici öneri</span>}
-                  {status === 'observe' && <span className="ma-goal-detail">Gözlem gerekli</span>}
+                  {status === 'observe' && <span className="ma-goal-detail">👀 Gözlem gerekli</span>}
                 </span>
               </Choice>
             );
           })}
         </div>
-        <p className="duo-muted ma-gap">Bu test klinik bir değerlendirme değildir. Gelişimi destekleyen etkinlikler önermek için kullanılır.</p>
+        <p className="duo-muted ma-gap ma-disclaimer">Bu test klinik bir değerlendirme değildir. Gelişimi destekleyen etkinlikler önermek için kullanılır.</p>
       </>
     ),
   };
@@ -142,6 +142,7 @@ export function assessmentSteps(
     inlineContinueLabel: answers.length > 0 ? 'Teste dön' : 'Teste başla',
     body: (
       <div className="duo-card ma-assessment-intro">
+        <span className="ma-assessment-intro__icon" aria-hidden="true">📝</span>
         <h2>Gelişim testi</h2>
         <p className="duo-muted">
           Çocuğunuzun yaşına uygun günlük etkinliklerini düşünerek 12 soruyu yanıtlayın. Henüz gözlemleyemediğiniz beceriler için

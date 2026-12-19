@@ -25,7 +25,7 @@ export default function QuizShell({ quiz, onClose, finishLabel }: { quiz: Quiz; 
         <h1 className="duo-title">{current.title}</h1>
         <fieldset className="ma-quiz__lock" disabled={!!feedback || busy}>{current.body}</fieldset>
         {error && <p className="duo-error ma-gap" role="alert">{error}</p>}
-        {current.inlineContinueLabel && <div className="ma-gap">{continueButton}</div>}
+        {current.inlineContinueLabel && <div className="ma-gap ma-inline-continue">{continueButton}</div>}
       </main>
 
       <footer className={`duo-footer${feedback ? ` duo-feedback--${feedback}` : ''}`}>
