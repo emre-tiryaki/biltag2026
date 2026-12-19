@@ -22,8 +22,8 @@ function fakeDb() {
         const [email, password_hash] = params;
         if (t.users.find((u) => u.email === email)) return { rows: [] };
         const id = t.users.length + 1;
-        const [first_name, last_name, materials] = partner ? [] : params.slice(2);
-        t.users.push({ id, email, password_hash, first_name, last_name, materials, family_id: partner ? params[2] : null });
+        const [first_name, last_name, materials, role] = partner ? [, , , params[3]] : params.slice(2);
+        t.users.push({ id, email, password_hash, first_name, last_name, materials, role, family_id: partner ? params[2] : null });
         return { rows: [{ id }] };
       } else if (sql.startsWith('INSERT INTO user_interests')) {
         fkCheck(params[1]);
@@ -53,6 +53,7 @@ const signup = {
   password: 'password123',
   firstName: ' Ayşe ',
   lastName: 'Yılmaz',
+  role: 'anne',
   interests: [1],
   materials: ['Oyun hamuru'],
   children: [
@@ -69,6 +70,7 @@ test('register, login, me', async () => {
   const reg = await app.inject({ method: 'POST', url: '/api/register', payload: signup });
   assert.equal(reg.statusCode, 201);
   assert.equal(db.tables.users[0].first_name, 'Ayşe');
+  assert.equal(db.tables.users[0].role, 'anne');
   assert.deepEqual(db.tables.children.map((child) => child.development_goals), [[], []]);
   assert.equal(db.tables.children.length, 2);
   assert.equal(db.tables.children[1].disability, 'İşitme');
@@ -123,6 +125,8 @@ test('register rejects bad onboarding data and rolls back', async () => {
   const post = (payload) => app.inject({ method: 'POST', url: '/api/register', payload });
 
   assert.equal((await post({ ...signup, firstName: '   ' })).statusCode, 400);
+  assert.equal((await post({ ...signup, role: undefined })).statusCode, 400);
+  assert.equal((await post({ ...signup, role: 'teyze' })).statusCode, 400);
   assert.equal((await post({ ...signup, children: [{ ...signup.children[0], school: 'lise' }] })).statusCode, 400);
   assert.equal((await post({ ...signup, children: [{ ...signup.children[0], birthDate: '2020-02-30' }] })).statusCode, 400);
   assert.equal((await post({ ...signup, children: [{ ...signup.children[0], disability: 'serbest metin' }] })).statusCode, 400);
@@ -145,6 +149,7 @@ test('family account: partner logs in and shares the owner family', async () => 
   assert.equal((await post({ email: 'baba@b.com', password: '123' })).statusCode, 400);
   assert.equal((await post({ email: 'Baba@b.com', password: 'password456' })).statusCode, 201);
   assert.equal(db.tables.users[1].family_id, 1);
+  assert.equal(db.tables.users[1].role, 'baba');
   assert.equal(db.tables.children.length, 2);
 
   const taken = await post({ email: 'baba@b.com', password: 'password456' }, 'yeni@b.com');

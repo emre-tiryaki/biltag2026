@@ -5,6 +5,7 @@ import bcrypt from 'bcryptjs';
 const email = { type: 'string', format: 'email', maxLength: 254 };
 const password = { type: 'string', minLength: 8, maxLength: 72 }; // bcrypt ignores bytes past 72
 const name = { type: 'string', minLength: 1, maxLength: 50, pattern: '\\S' };
+const role = { enum: ['anne', 'baba'] };
 const interestIds = { type: 'array', maxItems: 50, uniqueItems: true, items: { type: 'integer', minimum: 1 } };
 
 export const DISABILITIES = ['İşitme', 'Görme', 'Fiziksel', 'Otizm', 'Dikkat eksikliği', 'Öğrenme güçlüğü', 'Down sendromu', 'Diğer'];
@@ -21,12 +22,13 @@ const registration = {
   body: {
     type: 'object',
     additionalProperties: false,
-    required: ['email', 'password', 'firstName', 'lastName', 'interests', 'materials', 'children'],
+    required: ['email', 'password', 'firstName', 'lastName', 'role', 'interests', 'materials', 'children'],
     properties: {
       email,
       password,
       firstName: name,
       lastName: name,
+      role,
       interests: interestIds,
       // optional second parent who logs in separately but sees the same children
       partner: { type: 'object', additionalProperties: false, required: ['email', 'password'], properties: { email, password } },
@@ -63,7 +65,7 @@ export function buildApp({ db, jwtSecret, logger = false }) {
   app.get('/api/materials', async () => (await db.query('SELECT id, name, icon FROM materials ORDER BY id')).rows);
 
   app.post('/api/register', { schema: registration }, async (req, reply) => {
-    const { firstName, lastName, interests, materials, children, partner } = req.body;
+    const { firstName, lastName, role, interests, materials, children, partner } = req.body;
     const email = req.body.email.toLowerCase();
     const partnerEmail = partner?.email.toLowerCase();
     if (partnerEmail === email) return reply.code(400).send({ error: 'Partner email must differ' });
@@ -72,9 +74,9 @@ export function buildApp({ db, jwtSecret, logger = false }) {
     try {
       await client.query('BEGIN');
       const { rows } = await client.query(
-        `INSERT INTO users (email, password_hash, first_name, last_name, materials) VALUES ($1, $2, $3, $4, $5)
+        `INSERT INTO users (email, password_hash, first_name, last_name, materials, role) VALUES ($1, $2, $3, $4, $5, $6)
          ON CONFLICT (email) DO NOTHING RETURNING id`,
-        [email, hash, firstName.trim(), lastName.trim(), materials],
+        [email, hash, firstName.trim(), lastName.trim(), materials, role],
       );
       if (!rows.length) {
         await client.query('ROLLBACK');
@@ -82,9 +84,10 @@ export function buildApp({ db, jwtSecret, logger = false }) {
       }
       const userId = rows[0].id;
       if (partner) {
+        // shortcut: partner always gets the other role, add partner.role if same-role parents must be supported
         const added = await client.query(
-          `INSERT INTO users (email, password_hash, family_id) VALUES ($1, $2, $3) ON CONFLICT (email) DO NOTHING RETURNING id`,
-          [partnerEmail, await bcrypt.hash(partner.password, 10), userId],
+          `INSERT INTO users (email, password_hash, family_id, role) VALUES ($1, $2, $3, $4) ON CONFLICT (email) DO NOTHING RETURNING id`,
+          [partnerEmail, await bcrypt.hash(partner.password, 10), userId, role === 'anne' ? 'baba' : 'anne'],
         );
         if (!added.rows.length) {
           await client.query('ROLLBACK');

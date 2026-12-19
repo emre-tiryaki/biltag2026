@@ -13,6 +13,10 @@ const SCHOOLS = [
   { value: 'anaokulu', label: '🧸 Anaokulu' },
   { value: 'ilkokul', label: '🎒 İlkokul' },
 ] as const;
+const ROLES = [
+  { value: 'anne', label: '👩 Anne' },
+  { value: 'baba', label: '👨 Baba' },
+] as const;
 const GENDERS = [
   { value: 'kiz', label: '👧 Kız' },
   { value: 'erkek', label: '👦 Erkek' },
@@ -42,6 +46,7 @@ export default function Register({ onToken, onClose }: { onToken: (t: string) =>
   const [step, setStep] = useState(0);
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
+  const [role, setRole] = useState<'anne' | 'baba'>();
   const [interests, setInterests] = useState<number[]>([]);
   const [childCount, setChildCount] = useState('');
   const [children, setChildren] = useState<Child[]>([]);
@@ -93,18 +98,24 @@ export default function Register({ onToken, onClose }: { onToken: (t: string) =>
   const strength = passwordStrength(password);
   const mismatch = confirm !== '' && password !== confirm;
   const partnerMismatch = partnerConfirm !== '' && partnerPassword !== partnerConfirm;
+  const partnerLabel = role === 'baba' ? 'Annenin' : 'Babanın';
   const sameEmail = partnerEmail !== '' && partnerEmail.trim().toLowerCase() === email.trim().toLowerCase();
 
   const steps: QuizStep[] = [
     {
-      title: 'Adın ve soyadın ne?',
-      valid: firstName.trim() !== '' && lastName.trim() !== '',
+      title: 'Seni tanıyalım',
+      valid: firstName.trim() !== '' && lastName.trim() !== '' && role !== undefined,
       body: (
         <>
           <input className="duo-input" aria-label="Ad" placeholder="Adın" autoFocus autoComplete="given-name" maxLength={50}
             value={firstName} onChange={(e) => setFirstName(e.target.value)} />
           <input className="duo-input ma-gap" aria-label="Soyad" placeholder="Soyadın" autoComplete="family-name" maxLength={50}
             value={lastName} onChange={(e) => setLastName(e.target.value)} />
+          <div className="ma-choices ma-gap" role="group" aria-label="Anne mi, baba mı?">
+            {ROLES.map((r) => (
+              <Choice key={r.value} selected={role === r.value} onClick={() => setRole(r.value)}>{r.label}</Choice>
+            ))}
+          </div>
         </>
       ),
     },
@@ -231,22 +242,22 @@ export default function Register({ onToken, onClose }: { onToken: (t: string) =>
       valid: family === false || (family === true && partnerEmail !== '' && !sameEmail && partnerPassword.length >= 8 && partnerPassword === partnerConfirm),
       body: (
         <>
-          <p className="duo-muted ma-hint">Eşin kendi e-postasıyla giriş yapar, aynı çocukları ve verileri görür.</p>
+          <p className="duo-muted ma-hint">{partnerLabel.slice(0, -2)} kendi e-postasıyla giriş yapar, aynı çocukları ve verileri görür.</p>
           <div className="ma-choices" role="group" aria-label="Hesap türü">
             <Choice selected={family === false} onClick={() => setFamily(false)}>👤 Sadece ben</Choice>
             <Choice selected={family === true} onClick={() => setFamily(true)}>👨‍👩‍👧 Aile hesabı</Choice>
           </div>
           {family && (
             <>
-              <input className={`duo-input ma-gap${sameEmail ? ' duo-input--error' : ''}`} type="email" aria-label="Eşinin e-postası"
-                placeholder="Eşinin e-postası" required autoComplete="off" aria-invalid={sameEmail}
+              <input className={`duo-input ma-gap${sameEmail ? ' duo-input--error' : ''}`} type="email" aria-label={`${partnerLabel} e-postası`}
+                placeholder={`${partnerLabel} e-postası`} required autoComplete="off" aria-invalid={sameEmail}
                 value={partnerEmail} onChange={(e) => setPartnerEmail(e.target.value)} />
-              {sameEmail && <span className="duo-error">Eşin için farklı bir e-posta yazar mısın?</span>}
-              <input className="duo-input ma-gap" type="password" aria-label="Eşinin şifresi" placeholder="Eşinin şifresi (en az 8 karakter)"
+              {sameEmail && <span className="duo-error">{partnerLabel.slice(0, -2)} için farklı bir e-posta yazar mısın?</span>}
+              <input className="duo-input ma-gap" type="password" aria-label={`${partnerLabel} şifresi`} placeholder={`${partnerLabel} şifresi (en az 8 karakter)`}
                 required minLength={8} maxLength={72} autoComplete="new-password"
                 value={partnerPassword} onChange={(e) => setPartnerPassword(e.target.value)} />
               <input className={`duo-input ma-gap${partnerMismatch ? ' duo-input--error' : ''}`} type="password"
-                aria-label="Eşinin şifresini doğrula" placeholder="Eşinin şifresini doğrula" required autoComplete="new-password"
+                aria-label={`${partnerLabel} şifresini doğrula`} placeholder={`${partnerLabel} şifresini doğrula`} required autoComplete="new-password"
                 aria-invalid={partnerMismatch} value={partnerConfirm} onChange={(e) => setPartnerConfirm(e.target.value)} />
               {partnerMismatch && <span className="duo-error">Şifreler eşleşmiyor.</span>}
             </>
@@ -261,7 +272,7 @@ export default function Register({ onToken, onClose }: { onToken: (t: string) =>
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        email, password, firstName, lastName, interests, materials,
+        email, password, firstName, lastName, role, interests, materials,
         ...(family && { partner: { email: partnerEmail, password: partnerPassword } }),
         children: children.map((c) => ({ ...c, school: c.school ?? null, disability: c.disability ?? null })),
       }),

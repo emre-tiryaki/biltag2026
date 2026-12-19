@@ -69,6 +69,7 @@ Kayıt bir test (adım adım soru) şeklinde yapılır. Bütün cevaplar tek `PO
 | `first_name` | `TEXT` | — | Ad. API'de zorunlu, 1–50 karakter, baştaki/sondaki boşluk silinir. Kolon, bu alan eklenmeden önce açılmış hesaplar için `NULL` olabilir. |
 | `last_name` | `TEXT` | — | Soyad. `first_name` ile aynı kurallar. |
 | `materials` | `TEXT[]` | `NOT NULL`, varsayılan `'{}'` | Evde bulunan materyaller (ör. `Oyun hamuru`, `Yapboz`). Seçenekler `materials` tablosundan gelir; burada adları saklanır. En fazla 30 öğe, her biri en fazla 50 karakter. Boş olabilir. |
+| `role` | `TEXT` | `CHECK (role IN ('anne', 'baba'))` | Ebeveynin anne mi baba mı olduğu; cinsiyeti de bundan çıkar. API'de zorunlu. Aile hesabında ikinci ebeveyne otomatik olarak diğer rol verilir. Bu alan eklenmeden önce açılmış hesaplar için `NULL` olabilir. |
 | `family_id` | `INT` | FK `users(id)` `ON DELETE CASCADE` | Aile hesabında ikinci ebeveynin satırında dolu olur ve hesabı açan ebeveyni gösterir. Çocuklar hesabı açanın `id`'sine bağlıdır; ikinci ebeveyn aynı çocukları `family_id` üzerinden görür. Hesabı açan ebeveyn ve tek hesaplarda `NULL`. İkinci ebeveynin `first_name`, `last_name` alanları boş kalır. |
 | `created_at` | `TIMESTAMPTZ` | `NOT NULL`, varsayılan `now()` | Hesabın oluşturulduğu zaman (saat dilimi bilgisiyle). |
 
@@ -162,6 +163,7 @@ Birincil anahtar `(child_id, interest_id)`.
   "password": "en-az-8-karakter",
   "firstName": "Ayşe",
   "lastName": "Yılmaz",
+  "role": "anne",
   "interests": [1, 4],
   "materials": ["Oyun hamuru", "Yapboz"],
   "partner": { "email": "mehmet@ornek.com", "password": "en-az-8-karakter" },
