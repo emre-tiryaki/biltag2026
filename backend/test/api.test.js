@@ -12,6 +12,7 @@ const signup = {
   birthDate: '1990-03-15',
   interests: [1],
   materials: ['Oyun hamuru'],
+  dailyMinutes: 25,
   children: [
     { name: ' Can ', gender: 'erkek', birthDate: '2020-05-01', school: 'anaokulu', disability: null, interests: [1, 2] },
     { name: 'Ela', gender: 'kiz', birthDate: '2017-09-10', school: null, disability: 'İşitme', interests: [] },
@@ -30,6 +31,7 @@ test('register, login, me', async () => {
   assert.equal(db.tables.users[0].birth_date, '1990-03-15');
   assert.deepEqual(db.tables.children.map((child) => child.development_goals), [[], []]);
   assert.deepEqual(db.tables.children.map((child) => child.assessment_completed), [false, false]);
+  assert.equal(db.tables.users[0].daily_minutes, 25);
   assert.equal(db.tables.children.length, 2);
   assert.equal(db.tables.children[1].disability, 'İşitme');
   assert.equal(db.tables.children[0].name, 'Can');
@@ -77,6 +79,25 @@ test('register validates and stores development goals for each child', async () 
   assert.deepEqual(db.tables.children.map((child) => child.development_goals), [firstGoals, secondGoals]);
 });
 
+test('register requires one family daily duration and accepts the daily limits', async () => {
+  const db = fakeDb();
+  const app = buildApp({ db, jwtSecret: 'test-secret' });
+  const post = (dailyMinutes, patch = {}) => app.inject({
+    method: 'POST', url: '/api/register', payload: { ...signup, dailyMinutes, ...patch },
+  });
+
+  for (const invalid of [undefined, null, false, true, '25', -1, 1.5, 1441]) {
+    assert.equal((await post(invalid)).statusCode, 400, String(invalid));
+  }
+  assert.equal(db.tables.users.length, 0);
+  assert.equal(db.tables.children.length, 0);
+
+  assert.equal((await post(0)).statusCode, 201);
+  assert.equal((await post(1440, { email: 'family@example.com', partner: baba })).statusCode, 201);
+  assert.deepEqual(db.tables.users.map((user) => user.daily_minutes), [0, 1440, null]);
+  assert.equal(db.tables.children.length, 4);
+});
+
 test('register rejects bad onboarding data and rolls back', async () => {
   const db = fakeDb();
   const app = buildApp({ db, jwtSecret: 'test-secret' });
@@ -114,7 +135,7 @@ test('family account: partner logs in and shares the owner family', async () => 
   assert.equal((await post({})).statusCode, 201);
   assert.deepEqual(db.tables.users[1], {
     id: 2, email: 'baba@b.com', password_hash: db.tables.users[1].password_hash, first_name: 'Mehmet', last_name: 'Yılmaz',
-    birth_date: '1988-07-01', role: 'baba', materials: [], family_id: 1,
+    birth_date: '1988-07-01', role: 'baba', materials: [], family_id: 1, daily_minutes: null,
   });
   assert.deepEqual(db.tables.userInterests, [{ user_id: 1, interest_id: 1 }, { user_id: 2, interest_id: 2 }]);
   assert.equal(db.tables.children.length, 2);

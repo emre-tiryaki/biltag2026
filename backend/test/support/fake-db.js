@@ -17,10 +17,10 @@ export function fakeDb() {
       else if (sql.startsWith('SELECT count(*)::int AS n FROM materials'))
         return { rows: [{ n: materials.filter((m) => params[0].includes(m.name)).length }] };
       else if (sql.includes('INSERT INTO users')) {
-        const [email, password_hash, first_name, last_name, birth_date, role, materials, family_id] = params;
+        const [email, password_hash, first_name, last_name, birth_date, role, materials, family_id, daily_minutes] = params;
         if (t.users.find((u) => u.email === email)) return { rows: [] };
         const id = t.users.length + 1;
-        t.users.push({ id, email, password_hash, first_name, last_name, birth_date, role, materials, family_id });
+        t.users.push({ id, email, password_hash, first_name, last_name, birth_date, role, materials, family_id, daily_minutes });
         return { rows: [{ id }] };
       } else if (sql.startsWith('INSERT INTO user_interests')) {
         fkCheck(params[1]);
