@@ -1,8 +1,7 @@
 import Choice from './quiz/Choice';
 import type { QuizStep } from './quiz/useQuiz';
-import ActivityProgram, { type Activity } from './ActivityProgram';
 
-// keep in sync with DEVELOPMENT_GOALS in backend/src/development.js
+// keep in sync with DEVELOPMENT_GOALS in backend/src/modules/development/domain.js
 export const DEVELOPMENT_GOALS = [
   { id: 1, name: 'Bilişsel Gelişim', icon: '🧠' },
   { id: 2, name: 'Dil Gelişimi', icon: '💬' },
@@ -41,17 +40,11 @@ export type AssessmentDraft = {
   answers: (Answer | undefined)[];
   goals: string[];
   recommendations?: Recommendations;
-  program?: Activity[];
 };
-
-export function childAge(birthDate: string, date: string) {
-  return Number(date.slice(0, 4)) - Number(birthDate.slice(0, 4))
-    - Number(date.slice(5) < birthDate.slice(5));
-}
 
 export function assessmentSteps(
   name: string, draft: AssessmentDraft, setDraft: (draft: AssessmentDraft) => void,
-  onboarding?: { age: number; family?: boolean },
+  onboarding?: { family?: boolean },
 ): QuizStep[] {
   const { answers, goals, recommendations } = draft;
   const questions = QUESTIONS.map((question, index): QuizStep => ({
@@ -95,16 +88,6 @@ export function assessmentSteps(
     title: `${name} için önerilen gelişim hedefleri`,
     valid: !!recommendations,
     progress: { value: QUESTIONS.length, total: QUESTIONS.length, label: 'Gelişim testi ilerlemesi' },
-    prepare: onboarding && !draft.program ? async () => {
-      const response = await fetch('/api/development-program/preview', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ age: onboarding.age, developmentGoals: goals }),
-      });
-      if (!response.ok) throw new Error('Program unavailable');
-      const { program }: { program: Activity[] } = await response.json();
-      setDraft({ ...draft, program });
-    } : undefined,
     body: (
       <>
         <p className="duo-muted ma-hint">
@@ -116,7 +99,7 @@ export function assessmentSteps(
             const selected = goals.includes(name);
             return (
               <Choice key={id} selected={selected} goal onClick={() => setDraft({
-                ...draft, program: undefined, goals: selected ? goals.filter((goal) => goal !== name) : [...goals, name],
+                ...draft, goals: selected ? goals.filter((goal) => goal !== name) : [...goals, name],
               })}>
                 <span className="ma-interest">
                   <span className="ma-interest__icon" aria-hidden="true">{icon}</span>
@@ -131,7 +114,7 @@ export function assessmentSteps(
             );
           })}
         </div>
-        <p className="duo-muted ma-gap ma-disclaimer">Bu test klinik bir değerlendirme değildir. Gelişimi destekleyen etkinlikler önermek için kullanılır.</p>
+        <p className="duo-muted ma-gap ma-disclaimer">Bu test klinik bir değerlendirme değildir. Gelişim hedefleri önermek için kullanılır.</p>
       </>
     ),
   };
@@ -150,9 +133,5 @@ export function assessmentSteps(
         </p>
       </div>
     ),
-  }, ...questions, results, {
-    title: `${name} için etkinlik programı`,
-    valid: !!draft.program,
-    body: <ActivityProgram activities={draft.program ?? []} general={goals.length === 0} />,
-  }];
+  }, ...questions, results];
 }

@@ -34,7 +34,7 @@ test/
   *.test.js              birim testleri
 ```
 
-Modüller: `auth` (kayıt, giriş, me), `catalog` (ilgi alanları, materyaller), `children` (çocuk profilleri, test tekrarı), `development` (gelişim testi ve etkinlik programı; `domain.js` saf mantık, `activities.js` içerik).
+Modüller: `auth` (kayıt, giriş, me), `catalog` (ilgi alanları, materyaller), `children` (çocuk profilleri, test tekrarı), `development` (gelişim testi ve hedef önerileri).
 
 ## Katman kuralları
 

@@ -26,9 +26,9 @@ export function fakeDb() {
         fkCheck(params[1]);
         t.userInterests.push(...params[1].map((interest_id) => ({ user_id: params[0], interest_id })));
       } else if (sql.startsWith('INSERT INTO children')) {
-        const [user_id, name, gender, birth_date, school, disability, development_goals, assessment] = params;
+        const [user_id, name, gender, birth_date, school, disability, development_goals, assessment_completed] = params;
         const id = t.children.length + 1;
-        t.children.push({ id, user_id, name, gender, birth_date, school, disability, development_goals, development_assessment: assessment });
+        t.children.push({ id, user_id, name, gender, birth_date, school, disability, development_goals, assessment_completed });
         return { rows: [{ id }] };
       } else if (sql.startsWith('INSERT INTO child_interests')) {
         fkCheck(params[1]);
@@ -36,15 +36,13 @@ export function fakeDb() {
       } else if (sql.startsWith('SELECT id, password_hash')) {
         return { rows: t.users.filter((u) => u.email === params[0]).map((u) => ({ ...u, family_id: u.family_id ?? u.id })) };
       } else if (sql.startsWith('SELECT id, name, birth_date')) {
-        return { rows: t.children.filter((c) => c.user_id === params[0]).map((c) => ({
-          ...c, assessment_completed: c.development_assessment != null,
-        })) };
+        return { rows: t.children.filter((c) => c.user_id === params[0]) };
       } else if (sql.startsWith('UPDATE children')) {
-        const [development_goals, assessment, id, userId] = params;
+        const [development_goals, id, userId] = params;
         const child = t.children.find((c) => c.id === id && c.user_id === userId);
         if (!child) return { rows: [] };
-        Object.assign(child, { development_goals, development_assessment: assessment });
-        return { rows: [{ ...child, assessment_completed: true }] };
+        Object.assign(child, { development_goals, assessment_completed: true });
+        return { rows: [child] };
       }
       return { rows: [] };
     },

@@ -46,7 +46,7 @@ erDiagram
         TEXT school "anaokulu / ilkokul / NULL"
         TEXT disability "Engel durumu seçeneği, yoksa NULL"
         TEXT_ARRAY development_goals "Ebeveynin onayladığı gelişim hedefleri"
-        JSONB development_assessment "Son gelişim testi"
+        BOOLEAN assessment_completed "Gelişim testi tamamlandı mı?"
     }
     child_interests {
         INT child_id PK,FK
@@ -128,8 +128,8 @@ Birincil anahtar `(user_id, interest_id)`: aynı ilgi alanı bir kullanıcıya i
 | `birth_date` | `DATE` | `NOT NULL` | Doğum tarihi (`YYYY-MM-DD`, API geçersiz günleri reddeder). Gelecekte olamaz, çocuk en fazla 18 yaşında olabilir ve her ebeveyn çocuktan en az 12 yaş büyük olmalıdır (`implausibleDates`, `backend/src/shared/family-rules.js`; frontend'de aynı kurallar `frontend/src/validation.ts`). Sunucu UTC'de çalıştığı için "bugün" bir gün ileri alınır. |
 | `school` | `TEXT` | `CHECK (school IN ('anaokulu', 'ilkokul'))` | Gittiği okul. Okula gitmiyorsa `NULL`. |
 | `disability` | `TEXT` | — | Engel durumu. API yalnızca sabit seçenekleri kabul eder (`backend/src/modules/children/schemas.js`, `DISABILITIES`: `İşitme`, `Görme`, `Fiziksel`, `Otizm`, `Dikkat eksikliği`, `Öğrenme güçlüğü`, `Down sendromu`, `Diğer`). Yoksa `NULL`. Bu kural eklenmeden önce yazılmış serbest metinler kolonda kalabilir. |
-| `development_goals` | `TEXT[]` | `NOT NULL`, varsayılan `'{}'` | Ebeveynin çocuk için onayladığı gelişim hedefleri. Boş dizi genel etkinlik programını getirir. |
-| `development_assessment` | `JSONB` | — | Son testin 12 cevabı, gelişim alanı puanları ve sistem önerileri. Testi henüz çözmemiş çocuklarda `NULL`. |
+| `development_goals` | `TEXT[]` | `NOT NULL`, varsayılan `'{}'` | Ebeveynin çocuk için onayladığı gelişim hedefleri. |
+| `assessment_completed` | `BOOLEAN` | `NOT NULL`, varsayılan `FALSE` | Hedef seçmeden tamamlanan testler dahil, çocuğun test durumunu tutar. |
 
 **İndeksler:**
 
@@ -137,7 +137,7 @@ Birincil anahtar `(user_id, interest_id)`: aynı ilgi alanı bir kullanıcıya i
 
 Her kullanıcının en az 1, en fazla 10 çocuğu olmalıdır (API'de `minItems: 1`, `maxItems: 10`). Kayıt ekranında çocuk sayısı 1–10 arası sayı olarak yazılır.
 
-Test sonucu aynı çocuk satırına yazılır. Tekrar testte cevaplar, puanlar, öneriler ve ebeveynin seçimleri tek sorguda güncellenir. Böylece program her okumada bu çocuğun güncel yaşı ve onaylanan hedefleriyle oluşturulur.
+Test cevapları önizlemede gelişim hedefleri önermek için kullanılır. Çocuk profiline yalnızca testin tamamlanma durumu ve ebeveynin onayladığı hedefler yazılır. `002_remove_development_assessment.sql` önce eski testlerin tamamlanma durumunu aktarır, ardından cevapları, puanları ve önerileri içeren `development_assessment` sütununu siler.
 
 ### `child_interests`
 
@@ -160,9 +160,8 @@ Birincil anahtar `(child_id, interest_id)`.
 | `POST /api/login` | `SELECT id, password_hash, COALESCE(family_id, id) AS family_id FROM users WHERE email = $1` | Hash `bcrypt.compare` ile doğrulanır. Hatalıysa `401`. Token içine `familyId` yazılır: çocuk verileri bu id ile okunmalıdır. |
 | `GET /api/me` | — | Veritabanına gitmez. `email` ve `familyId` bilgisini JWT'den okur. |
 | `POST /api/development-assessment/preview` | — | `answers` tam 12 öğe içerir. Kabul edilen değerler `0`, `1`, `2` ve `null`. Yanıt yalnızca öneri durumlarını içerir. |
-| `POST /api/development-program/preview` | — | `age` (0–18) ve `developmentGoals` ile kayıt sırasında etkinlik programı önizler. |
-| `GET /api/children` | Oturumdaki ebeveynin ailesine ait çocukları okur | Her çocuk için yaş, test durumu, onaylanan hedefler ve etkinlik programı döner. |
-| `PUT /api/children/:id/development-assessment` | Çocuk ve aile kimliği üzerinden `UPDATE` | `answers` ve `developmentGoals` zorunlu. Güncellenen çocuk profili ve programı döner. |
+| `GET /api/children` | Oturumdaki ebeveynin ailesine ait çocukları okur | Her çocuk için yaş, test durumu ve onaylanan hedefler döner. |
+| `PUT /api/children/:id/development-assessment` | Çocuk ve aile kimliği üzerinden `UPDATE` | `answers` ve `developmentGoals` zorunlu. Test durumu ile onaylanan hedefleri kaydeder ve güncellenen çocuk profilini döner. |
 
 `POST /api/register` gövdesi:
 

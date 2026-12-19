@@ -4,7 +4,7 @@ import Choice from './quiz/Choice';
 import QuizShell from './quiz/QuizShell';
 import { useQuiz, type QuizStep } from './quiz/useQuiz';
 import { badName, childDateError, MAX_PARENT_AGE, okName, parentDateError } from './validation';
-import { childAge, assessmentSteps, type AssessmentDraft } from './DevelopmentAssessment';
+import { assessmentSteps, type AssessmentDraft } from './DevelopmentAssessment';
 
 type Interest = { id: number; name: string; icon: string };
 // undefined = not answered yet; null = "gitmiyor" / "yok"
@@ -195,7 +195,6 @@ export default function Register({ onToken, onClose }: { onToken: (t: string) =>
     ...children.flatMap((c, i): QuizStep[] => {
       const label = `${children.length > 1 ? `${i + 1}. ç` : 'Ç'}ocuğ${family ? 'unuzu' : 'unu'}`;
       const who = c.name.trim();
-      const age = c.birthDate ? childAge(c.birthDate, today) : 0;
       return [
         {
           title: `${label} tanıyalım: adı ne?`,
@@ -221,10 +220,7 @@ export default function Register({ onToken, onClose }: { onToken: (t: string) =>
           body: (
             <>
               <Calendar value={c.birthDate} onChange={(birthDate) => {
-                if (birthDate !== c.birthDate) setChild(i, {
-                  birthDate,
-                  assessment: c.assessment && { ...c.assessment, program: undefined },
-                });
+                if (birthDate !== c.birthDate) setChild(i, { birthDate });
               }} />
               {c.birthDate && errorLine(childDateError(c.birthDate, parentDates, today))}
             </>
@@ -265,7 +261,7 @@ export default function Register({ onToken, onClose }: { onToken: (t: string) =>
           who,
           c.assessment ?? { answers: [], goals: [] },
           (assessment) => setChild(i, { assessment }),
-          { age, family },
+          { family },
         ),
       ];
     }),
