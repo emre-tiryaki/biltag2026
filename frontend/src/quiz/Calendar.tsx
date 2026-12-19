@@ -4,8 +4,8 @@ const MONTHS = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz'
 export const today = new Date().toLocaleDateString('sv'); // local YYYY-MM-DD, not UTC
 const iso = (y: number, m: number, d: number) => `${y}-${String(m + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
 
-// years: how many years back the year select reaches (children: 19, parents: 100)
-export default function Calendar({ value, onChange, years: span = 19 }: { value: string; onChange: (date: string) => void; years?: number }) {
+// years: how many years back the year select reaches (children: 20, parents: 102: the oldest allowed birthday can fall one year further back)
+export default function Calendar({ value, onChange, years: span = 20 }: { value: string; onChange: (date: string) => void; years?: number }) {
   const now = new Date();
   const start = value ? new Date(`${value}T00:00`) : now;
   const [year, setYear] = useState(start.getFullYear());

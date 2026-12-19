@@ -131,7 +131,7 @@ export default function Register({ onToken, onClose }: { onToken: (t: string) =>
       valid: birthDate !== '' && !parentDateError(birthDate, today),
       body: (
         <>
-          <Calendar value={birthDate} onChange={setBirthDate} years={MAX_PARENT_AGE + 1} />
+          <Calendar value={birthDate} onChange={setBirthDate} years={MAX_PARENT_AGE + 2} />
           {birthDate && errorLine(parentDateError(birthDate, today))}
         </>
       ),
@@ -174,7 +174,7 @@ export default function Register({ onToken, onClose }: { onToken: (t: string) =>
             valid: partner.birthDate !== '' && !parentDateError(partner.birthDate, today),
             body: (
               <>
-                <Calendar value={partner.birthDate} onChange={(d) => setPartner({ birthDate: d })} years={MAX_PARENT_AGE + 1} />
+                <Calendar value={partner.birthDate} onChange={(d) => setPartner({ birthDate: d })} years={MAX_PARENT_AGE + 2} />
                 {partner.birthDate && errorLine(parentDateError(partner.birthDate, today))}
               </>
             ),
