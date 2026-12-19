@@ -16,7 +16,6 @@ export default async function childrenRoutes(app) {
   app.put('/children/:id/development-assessment', { schema: assessmentUpdate }, async (req) => service.saveAssessment(app.db, {
     childId: req.params.id,
     familyId: familyIdOf(req.user),
-    answers: req.body.answers,
     developmentGoals: req.body.developmentGoals,
     date: app.today(),
   }));

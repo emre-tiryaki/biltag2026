@@ -1,5 +1,4 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import ActivityProgram, { type Activity } from './ActivityProgram';
 import { assessmentSteps, type AssessmentDraft } from './DevelopmentAssessment';
 import QuizShell from './quiz/QuizShell';
 import { useQuiz } from './quiz/useQuiz';
@@ -10,7 +9,6 @@ type ChildProfile = {
   age: number;
   assessmentCompleted: boolean;
   developmentGoals: string[];
-  program: Activity[];
 };
 
 const childName = (child: ChildProfile) => child.name ?? 'Çocuğunuz';
@@ -84,8 +82,6 @@ export default function Dashboard({ token, email, onLogout, header }: {
               onClick={() => setActiveChild(child)}>
               {child.assessmentCompleted ? 'Testi yeniden çöz' : 'Gelişim testini çöz'}
             </button>
-            <h3 className="ma-section-label">Etkinlik programı</h3>
-            <ActivityProgram activities={child.program} general={child.developmentGoals.length === 0} />
           </section>
         ))}
         <button className="duo-btn duo-btn--ghost duo-btn--block" onClick={onLogout}>Çıkış yap</button>

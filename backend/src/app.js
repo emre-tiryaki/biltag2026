@@ -14,7 +14,7 @@ const MODULES = [catalogRoutes, developmentRoutes, authRoutes, childrenRoutes];
 export function buildApp({ db, jwtSecret, logger = false, now = () => new Date() }) {
   const app = Fastify({ logger });
   app.decorate('db', db);
-  // the product's calendar day, which decides children's ages and age-group programs
+  // the product's calendar day, used to determine children's ages
   app.decorate('today', () => istanbulDate(now()));
   app.setErrorHandler(errorHandler);
   app.register(jwt, { secret: jwtSecret });

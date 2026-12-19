@@ -4,7 +4,6 @@ import { badRequest, conflict, unauthorized } from '../../shared/errors.js';
 import { implausibleDates } from '../../shared/family-rules.js';
 import { countKnownMaterials } from '../catalog/repository.js';
 import * as children from '../children/repository.js';
-import { evaluateDevelopment } from '../development/domain.js';
 import * as users from './repository.js';
 
 const BCRYPT_ROUNDS = 10;
@@ -57,7 +56,7 @@ export async function registerFamily(db, body, today) {
           school: kid.school,
           disability: kid.disability,
           developmentGoals: kid.developmentGoals ?? [],
-          assessment: kid.developmentAnswers ? evaluateDevelopment(kid.developmentAnswers) : null,
+          assessmentCompleted: kid.developmentAnswers !== undefined,
         });
         await children.addInterests(tx, childId, kid.interests);
       }
