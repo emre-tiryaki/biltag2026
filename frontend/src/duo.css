@@ -201,9 +201,13 @@ body {
 .ma-close { border: 0; background: none; color: var(--duo-disabled); font: 800 24px var(--duo-font); cursor: pointer; padding: 4px 8px; border-radius: var(--duo-radius-sm); }
 .ma-close:hover { color: var(--duo-text-muted); }
 .ma-close:focus-visible { outline: 3px solid var(--duo-blue-light); }
-.ma-quiz__body { flex: 1; width: 100%; max-width: 600px; margin: 0 auto; padding: 32px 16px 48px; display: flex; flex-direction: column; }
-.ma-choices { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
-.ma-choices .duo-choice { justify-content: center; text-align: center; }
+.ma-quiz__body {
+  flex: 1; width: 100%; max-width: 600px; margin: 0 auto; padding: 32px 16px 48px;
+  display: flex; flex-direction: column; justify-content: center; text-align: center;
+}
+.ma-quiz__body .duo-input { text-align: center; }
+.ma-choices { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; }
+.ma-choices .duo-choice { flex: 0 1 160px; justify-content: center; text-align: center; }
 .ma-gap { margin-top: 12px; }
 .ma-hint { margin: -12px 0 16px; }
 .ma-interest { display: flex; flex-direction: column; align-items: center; gap: 8px; width: 100%; }
