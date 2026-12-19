@@ -15,7 +15,8 @@ Endpoint'ler: `GET /api/interests` (seçilebilir ilgi alanları), `POST /api/reg
 
 Haftalık gelişim planı (oturum gerektirir, ayrıntılar `docs/database.md`):
 
-- `POST /api/children/:id/weekly-plan`: Bugünü kapsayan 7 günlük planı döner. Yoksa oluşturur.
+- `GET /api/children/:id/weekly-plan`: Bugünü kapsayan planı döner. Yoksa `404`, plan oluşturmaz.
+- `POST /api/children/:id/weekly-plan`: Bugünü kapsayan 7 günlük planı döner. Yoksa oluşturur. İsteğe bağlı gövde `{ "checkIn": { "energy", "preference", "challenge" } }` ebeveynin ön test cevaplarını Gemini'ye iletir.
 - `POST /api/children/:id/weekly-plan/days/:date/activity`: O günü açar. Etkinlik ilk açılışta seçilir ve güne sabitlenir.
 - `PUT /api/children/:id/weekly-plan/days/:date/feedback`: `{ "feedback": "kolay" | "uygun" | "zor" }` alır.
 

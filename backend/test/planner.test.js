@@ -84,6 +84,14 @@ test('buildPrompt lists the allowed domains, goals, age and feedback', () => {
   assert.match(prompt, /"Dil Gelişimi" 1\., 3\., 5\. ve 7\. günlerde/);
 });
 
+test('buildPrompt adds the parent check-in only when given', () => {
+  const rules = { allowed: [COG, LANG], targets: [] };
+  const checkIn = { energy: 'hareketli', preference: 'masa başı', challenge: 'zorlayıcı' };
+  const prompt = buildPrompt({ age: 4, feedback: [], checkIn }, rules);
+  for (const text of Object.values(checkIn)) assert.ok(prompt.includes(text), text);
+  assert.ok(!buildPrompt({ age: 4, feedback: [] }, rules).includes('bu haftaki gözlemi'));
+});
+
 const rules = { allowed: [COG, LANG, GROSS], targets: [LANG] };
 const input = { age: 4, feedback: [] };
 const geminiPlan = plan(LANG, COG, LANG, GROSS, LANG, COG, LANG);

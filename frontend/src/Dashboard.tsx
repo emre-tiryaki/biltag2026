@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { assessmentSteps, type AssessmentDraft } from './DevelopmentAssessment';
 import QuizShell from './quiz/QuizShell';
 import { useQuiz } from './quiz/useQuiz';
+import WeeklyPlan from './WeeklyPlan';
 
 type ChildProfile = {
   id: number;
@@ -18,6 +19,7 @@ export default function Dashboard({ token, email, onLogout, header }: {
 }) {
   const [children, setChildren] = useState<ChildProfile[]>();
   const [activeChild, setActiveChild] = useState<ChildProfile>();
+  const [planChild, setPlanChild] = useState<ChildProfile>();
   const [loadError, setLoadError] = useState(false);
   const [attempt, setAttempt] = useState(0);
 
@@ -34,6 +36,10 @@ export default function Dashboard({ token, email, onLogout, header }: {
       });
     return () => controller.abort();
   }, [token, attempt]);
+
+  if (planChild) return (
+    <WeeklyPlan token={token} childId={planChild.id} name={childName(planChild)} onClose={() => setPlanChild(undefined)} />
+  );
 
   if (activeChild) return (
     <Retake token={token} child={activeChild} onClose={() => setActiveChild(undefined)} onSaved={(saved) => {
@@ -77,6 +83,11 @@ export default function Dashboard({ token, email, onLogout, header }: {
               <p className="duo-muted ma-goal-empty">
                 {child.assessmentCompleted ? 'Henüz hedef seçilmedi.' : 'Testi çöz, hedefleri birlikte belirleyelim!'}
               </p>
+            )}
+            {child.assessmentCompleted && (
+              <button className="duo-btn duo-btn--primary duo-btn--block" onClick={() => setPlanChild(child)}>
+                Haftalık plan
+              </button>
             )}
             <button className={`duo-btn duo-btn--block ${child.assessmentCompleted ? 'duo-btn--ghost' : 'duo-btn--primary'}`}
               onClick={() => setActiveChild(child)}>
