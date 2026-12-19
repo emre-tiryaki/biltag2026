@@ -13,6 +13,10 @@ erDiagram
     users ||--o{ children : "ebeveynidir"
     children ||--o{ child_interests : "seçer"
     interests ||--o{ child_interests : ""
+    children ||--o{ weekly_plans : "planı"
+    weekly_plans ||--|{ plan_days : "7 gün"
+    activities |o--o{ plan_days : "sabitlenen etkinlik"
+    activities ||--o{ activity_disabilities : "uygun olduğu engel"
 
     users {
         SERIAL id PK "Otomatik artan birincil anahtar"
@@ -52,6 +56,37 @@ erDiagram
     child_interests {
         INT child_id PK,FK
         INT interest_id PK,FK
+    }
+    activities {
+        SERIAL id PK
+        TEXT title UK
+        TEXT domain "Gelişim alanı"
+        SMALLINT difficulty "1-3"
+        SMALLINT min_age
+        SMALLINT max_age
+        TEXT instructions
+        TEXT_ARRAY materials "Gereken materyal adları"
+        TEXT_ARRAY interests "İlgili ilgi alanı adları"
+    }
+    activity_disabilities {
+        INT activity_id PK,FK
+        TEXT disability PK
+        TEXT adaptation_note "Uyarlama notu, yoksa NULL"
+    }
+    weekly_plans {
+        SERIAL id PK
+        INT child_id FK
+        DATE start_date "Planın ilk günü"
+        TIMESTAMPTZ created_at
+    }
+    plan_days {
+        INT plan_id PK,FK
+        DATE date PK
+        TEXT domain
+        SMALLINT difficulty "1-3"
+        TEXT reason "Ebeveyne gösterilen gerekçe"
+        INT activity_id FK "İlk açılışta sabitlenir"
+        TEXT feedback "kolay / uygun / zor"
     }
 ```
 
@@ -152,6 +187,42 @@ Test cevapları önizlemede gelişim hedefleri önermek için kullanılır. Çoc
 
 Birincil anahtar `(child_id, interest_id)`.
 
+### `activities`
+
+**Amaç:** Haftalık planın etkinlik havuzu. Başlangıç verisi `005_seed_activities.sql` içindedir: 3–6 yaş, her gelişim alanında 1–3 zorlukta en az 4 etkinlik. Değişiklik yeni bir migration ile yapılır (`ON CONFLICT (title) DO UPDATE`).
+
+| Kolon | Tip | Kısıtlar | Açıklama |
+|---|---|---|---|
+| `title` | `TEXT` | `UNIQUE`, `NOT NULL` | Etkinlik adı. |
+| `domain` | `TEXT` | `CHECK` gelişim alanlarından biri | `DEVELOPMENT_GOALS` ile aynı adlar. |
+| `difficulty` | `SMALLINT` | `CHECK 1–3` | Zorluk. |
+| `min_age`, `max_age` | `SMALLINT` | `min_age <= max_age` | Tam yıl olarak yaş aralığı (sınırlar dahil). |
+| `instructions` | `TEXT` | `NOT NULL` | Ebeveyne gösterilen talimat. |
+| `materials` | `TEXT[]` | varsayılan `'{}'` | Gereken `materials.name` değerleri. Hepsi ailenin `users.materials` dizisinde olmalıdır. Boşsa malzeme gerekmez. |
+| `interests` | `TEXT[]` | varsayılan `'{}'` | İlgili `interests.name` değerleri. Yalnızca sıralamada kullanılır. |
+
+### `activity_disabilities`
+
+**Amaç:** Bir etkinliğin hangi engel durumuna uygun olduğu. Satır yoksa etkinlik o engele **uygun değildir**. `adaptation_note` doluysa yalnızca o engeldeki çocuğun ebeveynine gösterilir. Birincil anahtar `(activity_id, disability)`. `disability` değerleri `children.disability` seçenekleriyle aynıdır.
+
+### `weekly_plans`
+
+**Amaç:** Bir çocuğun 7 günlük planı: `start_date` ve sonraki 6 gün. Yeni plan yalnızca bugünü kapsayan plan yoksa bugünden başlar, bu yüzden planlar çakışmaz. `UNIQUE (child_id, start_date)` aynı anda gelen iki isteğin tek plan oluşturmasını sağlar. Çocuk silinince planları da silinir.
+
+### `plan_days`
+
+**Amaç:** Planın her günü: gelişim alanı, zorluk ve gerekçe. Birincil anahtar `(plan_id, date)`.
+
+| Kolon | Açıklama |
+|---|---|
+| `domain`, `difficulty`, `reason` | Gemini'nin ya da yedek planlayıcının kararı. Plan oluştuktan sonra değişmez; gelişim testi yeniden çözülse de değişmez. |
+| `activity_id` | Gün ilk açıldığında seçilen etkinlik. `NULL` ise gün henüz açılmamıştır. Sonraki açılışlar aynı etkinliği döner. |
+| `feedback` | `kolay`, `uygun` veya `zor`. Yalnızca açılmış günde verilebilir (`CHECK`). |
+
+**Etkinlik seçimi:** Uygun etkinlikler yaşı tutan, gereken bütün malzemeleri evde olan ve (çocuğun engel durumu varsa) o engele açıkça uygun işaretlenmiş etkinliklerdir. Bu koşullar gevşetilmez. Sıralama: önce çocuğun daha önce hiçbir güne sabitlenmemiş etkinlikleri, sonra zorluğu günün zorluğuna yakın olanlar, sonra çocuğun ilgi alanlarıyla en çok örtüşenler.
+
+**Geçerli plan:** Tam 7 gün. Yalnızca çocuk için uygun etkinliği olan alanlar kullanılır. Uygun etkinliği olan her seçili hedef en az bir kez yer alır ve bu hedefler toplamda en az 4 gündür. Hedef yoksa tüm uygun alanlar kullanılabilir. Birden fazla alan varsa aynı alan iki gün üst üste gelmez. Gemini'nin yanıtı bu kurallarla doğrulanır. Yanıt geçersizse, hata verirse ya da 10 saniyede gelmezse aynı kurallara uyan yedek plan kurulur. Yedek planın zorluğu son 14 gündeki son geri bildirimden gelir: o günün zorluğu `kolay` ile bir artar, `zor` ile bir azalır (1–3). Geri bildirim yoksa zorluk 2'dir.
+
 ## Kullanıldığı yerler (`backend/src/modules/*/repository.js`)
 
 | Endpoint | Sorgu | Not |
@@ -164,6 +235,9 @@ Birincil anahtar `(child_id, interest_id)`.
 | `POST /api/development-assessment/preview` | — | `answers` tam 12 öğe içerir. Kabul edilen değerler `0`, `1`, `2` ve `null`. Yanıt yalnızca öneri durumlarını içerir. |
 | `GET /api/children` | Oturumdaki ebeveynin ailesine ait çocukları okur | Her çocuk için yaş, test durumu ve onaylanan hedefler döner. |
 | `PUT /api/children/:id/development-assessment` | Çocuk ve aile kimliği üzerinden `UPDATE` | `answers` ve `developmentGoals` zorunlu. Test durumu ile onaylanan hedefleri kaydeder ve güncellenen çocuk profilini döner. |
+| `POST /api/children/:id/weekly-plan` | Bugünü kapsayan planı okur, yoksa `weekly_plans` + 7 `plan_days` satırını tek transaction içinde ekler (`ON CONFLICT DO NOTHING`) | Yanıt `{ id, startDate, days: [{ date, domain, difficulty, reason, feedback, activity }] }`. Gün açılmamışsa `activity` `null`. Çocuk ailede değilse `404`. Hiçbir alanda uygun etkinlik yoksa `422` `{ error: "No suitable activities for this child" }`. |
+| `POST /api/children/:id/weekly-plan/days/:date/activity` | Uygun etkinliği seçer, `plan_days.activity_id` boşsa yazar | Yanıt tek gün: `activity` `{ id, title, instructions, materials, difficulty, adaptationNote }`. Gelecek gün `400`, planda olmayan gün `404`, o alanda uygun etkinlik kalmamışsa `422`. |
+| `PUT /api/children/:id/weekly-plan/days/:date/feedback` | `UPDATE plan_days SET feedback` (yalnızca açılmış gün) | Gövde `{ feedback }`. Açılmamış gün `409`, planda olmayan gün `404`. Tekrar gönderilirse geri bildirim değişir. |
 
 `POST /api/register` gövdesi:
 
