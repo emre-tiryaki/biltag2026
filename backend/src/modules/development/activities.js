@@ -1,4 +1,5 @@
-const ACTIVITIES = [
+// One entry per development area; instructions per age group (see ageGroup in domain.js).
+export const ACTIVITIES = [
   {
     goal: 'Bilişsel Gelişim',
     title: 'Düşünme oyunu',
@@ -54,58 +55,3 @@ const ACTIVITIES = [
     teen: 'Çocuğunuz günlük kişisel bakım rutinini gözden geçirsin. Hatırlamak istediği bir adım için kendi planını oluştursun.',
   },
 ];
-
-export const DEVELOPMENT_GOALS = ACTIVITIES.map(({ goal }) => goal);
-export const developmentDate = (date) => date.toLocaleDateString('sv-SE', { timeZone: 'Europe/Istanbul' });
-
-export function childAge(birthDate, date) {
-  return Number(date.slice(0, 4)) - Number(birthDate.slice(0, 4))
-    - Number(date.slice(5) < birthDate.slice(5));
-}
-
-export function evaluateDevelopment(answers) {
-  const scores = {};
-  const recommendations = {};
-  DEVELOPMENT_GOALS.forEach((goal, index) => {
-    const first = answers[index];
-    const second = answers[index + DEVELOPMENT_GOALS.length];
-    if (first === null || second === null) {
-      scores[goal] = null;
-      recommendations[goal] = first === 2 || second === 2 ? 'provisional' : 'observe';
-      return;
-    }
-    const score = first + second;
-    scores[goal] = score;
-    if (score >= 3) recommendations[goal] = 'priority';
-    else if (score === 2) recommendations[goal] = 'recommended';
-  });
-  return { answers, scores, recommendations };
-}
-
-export function activityProgram(age, developmentGoals) {
-  let ageGroup = 'teen';
-  if (age < 3) ageGroup = 'underThree';
-  else if (age <= 4) ageGroup = 'younger';
-  else if (age <= 6) ageGroup = 'older';
-  else if (age <= 11) ageGroup = 'schoolAge';
-
-  const activities = developmentGoals.length
-    ? ACTIVITIES.filter(({ goal }) => developmentGoals.includes(goal))
-    : ACTIVITIES;
-  return activities.map((activity) => ({
-    goal: activity.goal, title: activity.title, instructions: activity[ageGroup],
-  }));
-}
-
-export function childProfile(child, date) {
-  const age = childAge(child.birth_date, date);
-  const developmentGoals = child.development_goals;
-  return {
-    id: child.id,
-    name: child.name,
-    age,
-    assessmentCompleted: child.assessment_completed,
-    developmentGoals,
-    program: activityProgram(age, developmentGoals),
-  };
-}

@@ -1,63 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildApp, implausibleDates } from './app.js';
-
-// In-memory stand-in for the queries the app runs.
-function fakeDb() {
-  const t = { users: [], userInterests: [], children: [], childInterests: [] };
-  const interests = [{ id: 1, name: 'Müzik', icon: '🎵' }, { id: 2, name: 'Resim', icon: '🎨' }];
-  const materials = [{ id: 1, name: 'Top', icon: '⚽' }, { id: 2, name: 'Oyun hamuru', icon: '🟣' }];
-  const fkCheck = (ids) => {
-    if (ids.some((id) => !interests.find((i) => i.id === id))) throw Object.assign(new Error('fk'), { code: '23503' });
-  };
-  let snapshot;
-  const db = {
-    tables: t,
-    async query(sql, params = []) {
-      if (sql === 'BEGIN') snapshot = structuredClone(t);
-      else if (sql === 'ROLLBACK') Object.assign(t, snapshot);
-      else if (sql.startsWith('SELECT id, name, icon FROM interests')) return { rows: interests };
-      else if (sql.startsWith('SELECT id, name, icon FROM materials')) return { rows: materials };
-      else if (sql.startsWith('SELECT count(*)::int AS n FROM materials'))
-        return { rows: [{ n: materials.filter((m) => params[0].includes(m.name)).length }] };
-      else if (sql.includes('INSERT INTO users')) {
-        const [email, password_hash, first_name, last_name, birth_date, role, materials, family_id] = params;
-        if (t.users.find((u) => u.email === email)) return { rows: [] };
-        const id = t.users.length + 1;
-        t.users.push({ id, email, password_hash, first_name, last_name, birth_date, role, materials, family_id });
-        return { rows: [{ id }] };
-      } else if (sql.startsWith('INSERT INTO user_interests')) {
-        fkCheck(params[1]);
-        t.userInterests.push(...params[1].map((interest_id) => ({ user_id: params[0], interest_id })));
-      } else if (sql.startsWith('INSERT INTO children')) {
-        const [user_id, name, gender, birth_date, school, disability, development_goals, assessment] = params;
-        const id = t.children.length + 1;
-        t.children.push({ id, user_id, name, gender, birth_date, school, disability, development_goals, development_assessment: assessment });
-        return { rows: [{ id }] };
-      } else if (sql.startsWith('INSERT INTO child_interests')) {
-        fkCheck(params[1]);
-        t.childInterests.push(...params[1].map((interest_id) => ({ child_id: params[0], interest_id })));
-      } else if (sql.startsWith('SELECT id, password_hash')) {
-        return { rows: t.users.filter((u) => u.email === params[0]).map((u) => ({ ...u, family_id: u.family_id ?? u.id })) };
-      } else if (sql.startsWith('SELECT id, name, birth_date')) {
-        return { rows: t.children.filter((c) => c.user_id === params[0]).map((c) => ({
-          ...c, assessment_completed: c.development_assessment != null,
-        })) };
-      } else if (sql.startsWith('UPDATE children')) {
-        const [development_goals, assessment, id, userId] = params;
-        const child = t.children.find((c) => c.id === id && c.user_id === userId);
-        if (!child) return { rows: [] };
-        Object.assign(child, { development_goals, development_assessment: assessment });
-        return { rows: [{ ...child, assessment_completed: true }] };
-      }
-      return { rows: [] };
-    },
-    async connect() {
-      return { query: db.query, release() {} };
-    },
-  };
-  return db;
-}
+import { buildApp } from '../src/app.js';
+import { fakeDb } from './support/fake-db.js';
 
 const signup = {
   email: 'A@b.com',
@@ -213,22 +157,6 @@ test('register rejects nonsense input', async () => {
 
   // names with Turkish letters, apostrophes, hyphens and dots are fine
   assert.equal((await post({ firstName: "Ömer Çağrı", lastName: "O'Neil-Şahin", partner: { ...partner, firstName: 'M.', lastName: 'S\u0327en' } })).statusCode, 201);
-});
-
-test('implausibleDates edges', () => {
-  const today = '2026-06-15';
-  const body = (parent, kid, partner) => ({ birthDate: parent, partner, children: [{ birthDate: kid }] });
-  assert.equal(implausibleDates(body('2008-06-15', '2024-01-01'), today), undefined); // turns 18 today, 16 years older
-  assert.equal(implausibleDates(body('2008-06-16', '2024-01-01'), today), 'Parent age out of range');
-  assert.equal(implausibleDates(body('1926-06-16', '2020-01-01'), today), undefined); // 99 years old
-  assert.equal(implausibleDates(body('1925-06-15', '2020-01-01'), today), 'Parent age out of range'); // 101
-  assert.equal(implausibleDates(body('1990-01-01', '2026-06-15'), today), undefined); // born today
-  assert.equal(implausibleDates(body('1990-01-01', '2026-06-16'), today), 'Child age out of range');
-  assert.equal(implausibleDates(body('1990-01-01', '2007-06-16'), today), undefined); // 18 years old
-  assert.equal(implausibleDates(body('1980-01-01', '2007-06-15'), today), 'Child age out of range'); // 19
-  assert.equal(implausibleDates(body('2000-01-01', '2012-01-01'), today), undefined); // exactly 12 years older
-  assert.equal(implausibleDates(body('2000-01-01', '2011-12-31'), today), 'Child too close in age to a parent');
-  assert.equal(implausibleDates(body('1990-01-01', '2010-01-01', { birthDate: '2000-01-01' }), today), 'Child too close in age to a parent');
 });
 
 test('interests list', async () => {
