@@ -25,7 +25,7 @@ jobs:
       python: ${{ steps.find.outputs.python }}
       go: ${{ steps.find.outputs.go }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - id: find
         run: |
           # JSON list of directories that contain one of the given files
@@ -53,8 +53,8 @@ jobs:
     env:
       CI: true
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
       - name: Install
@@ -94,8 +94,8 @@ jobs:
       run:
         working-directory: ${{ matrix.dir }}
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
       - name: Install
@@ -125,8 +125,8 @@ jobs:
       run:
         working-directory: ${{ matrix.dir }}
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-go@v6
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
         with:
           go-version-file: ${{ matrix.dir }}/go.mod
           cache-dependency-path: ${{ matrix.dir }}/go.sum
