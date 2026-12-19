@@ -2,13 +2,17 @@ import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 
 type Interest = { id: number; name: string; icon: string };
 // undefined = not answered yet; null = "gitmiyor" / "yok"
-type Child = { birthDate: string; school?: 'anaokulu' | 'ilkokul' | null; disability?: string | null; interests: number[] };
+type Child = { name: string; gender?: 'kiz' | 'erkek'; birthDate: string; school?: 'anaokulu' | 'ilkokul' | null; disability?: string | null; interests: number[] };
 type Step = { title: string; body: ReactNode; valid: boolean };
 
 const SCHOOLS = [
   { value: null, label: '🏠 Gitmiyor' },
   { value: 'anaokulu', label: '🧸 Anaokulu' },
   { value: 'ilkokul', label: '🎒 İlkokul' },
+] as const;
+const GENDERS = [
+  { value: 'kiz', label: '👧 Kız' },
+  { value: 'erkek', label: '👦 Erkek' },
 ] as const;
 // keep in sync with DISABILITIES in backend/src/app.js
 const DISABILITIES = ['İşitme', 'Görme', 'Fiziksel', 'Otizm', 'Dikkat eksikliği', 'Öğrenme güçlüğü', 'Down sendromu', 'Diğer'];
@@ -52,7 +56,7 @@ export default function Register({ onToken, onClose }: { onToken: (t: string) =>
     setChildCount(value);
     const n = Number(value);
     if (Number.isInteger(n) && n >= 1 && n <= MAX_CHILDREN)
-      setChildren((cs) => Array.from({ length: n }, (_, i) => cs[i] ?? { birthDate: '', interests: [] }));
+      setChildren((cs) => Array.from({ length: n }, (_, i) => cs[i] ?? { name: '', birthDate: '', interests: [] }));
   }
   const countValid = children.length > 0 && Number(childCount) === children.length;
   const setChild = (i: number, patch: Partial<Child>) =>
@@ -109,10 +113,28 @@ export default function Register({ onToken, onClose }: { onToken: (t: string) =>
       ),
     },
     ...children.flatMap((c, i): Step[] => {
-      const who = children.length > 1 ? `${i + 1}. çocuğun` : 'Çocuğun';
+      const label = children.length > 1 ? `${i + 1}. çocuğunu` : 'Çocuğunu';
+      const who = c.name.trim();
       return [
         {
-          title: `${who} doğum tarihi ne?`,
+          title: `${label} tanıyalım: adı ne?`,
+          valid: who !== '' && c.gender !== undefined,
+          body: (
+            <>
+              <input className="duo-input" aria-label="Çocuğun adı" placeholder="Adı" autoFocus maxLength={50}
+                value={c.name} onChange={(e) => setChild(i, { name: e.target.value })} />
+              <div className="ma-choices ma-gap" role="group" aria-label="Cinsiyet">
+                {GENDERS.map((g) => (
+                  <Choice key={g.value} selected={c.gender === g.value} onClick={() => setChild(i, { gender: g.value })}>
+                    {g.label}
+                  </Choice>
+                ))}
+              </div>
+            </>
+          ),
+        },
+        {
+          title: `${who} ne zaman doğdu?`,
           valid: c.birthDate !== '' && c.birthDate <= today,
           body: <Calendar value={c.birthDate} onChange={(birthDate) => setChild(i, { birthDate })} />,
         },
@@ -135,7 +157,7 @@ export default function Register({ onToken, onClose }: { onToken: (t: string) =>
           ),
         },
         {
-          title: `${who} bir engel durumu var mı?`,
+          title: `${who} için bir engel durumu var mı?`,
           valid: c.disability !== undefined,
           body: (
             <div className="ma-choices">
