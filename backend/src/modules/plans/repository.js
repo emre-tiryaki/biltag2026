@@ -16,7 +16,7 @@ const AGE_GAP = 'greatest(a.min_age - $2::int, $2::int - a.max_age, 0)';
 
 const DAY_COLUMNS = `
   d.plan_id, d.date::text AS date, d.domain, d.difficulty, d.reason, d.feedback,
-  a.id AS activity_id, a.title, a.instructions, a.materials, a.difficulty AS activity_difficulty, ad.adaptation_note
+  a.id AS activity_id, a.title, a.instructions, a.steps, a.materials, a.difficulty AS activity_difficulty, ad.adaptation_note
   FROM plan_days d
   JOIN weekly_plans p ON p.id = d.plan_id
   JOIN children c ON c.id = p.child_id
@@ -33,6 +33,7 @@ const toDay = (row) => ({
     id: row.activity_id,
     title: row.title,
     instructions: row.instructions,
+    steps: row.steps,
     materials: row.materials,
     difficulty: row.activity_difficulty,
     adaptationNote: row.adaptation_note,
