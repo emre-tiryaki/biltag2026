@@ -1,0 +1,78 @@
+import bcrypt from 'bcryptjs';
+import { withTransaction } from '../../db/transaction.js';
+import { badRequest, conflict, unauthorized } from '../../shared/errors.js';
+import { implausibleDates } from '../../shared/family-rules.js';
+import { countKnownMaterials } from '../catalog/repository.js';
+import * as children from '../children/repository.js';
+import { evaluateDevelopment } from '../development/domain.js';
+import * as users from './repository.js';
+
+const BCRYPT_ROUNDS = 10;
+const FK_VIOLATION = '23503'; // Postgres: an interest id that does not exist
+
+// Returns the new user's id, or undefined when the email is taken.
+async function createParent(tx, parent, { passwordHash, role, materials, familyId }) {
+  const id = await users.insert(tx, {
+    email: parent.email.toLowerCase(),
+    passwordHash,
+    firstName: parent.firstName.trim(),
+    lastName: parent.lastName.trim(),
+    birthDate: parent.birthDate,
+    role,
+    materials,
+    familyId,
+  });
+  if (id) await users.addInterests(tx, id, parent.interests);
+  return id;
+}
+
+// Creates the owner, the optional partner and all children atomically.
+// Returns the signed-in identity of the owner.
+export async function registerFamily(db, body, today) {
+  const { role, materials, children: kids, partner } = body;
+  const email = body.email.toLowerCase();
+  if (partner?.email.toLowerCase() === email) throw badRequest('Partner email must differ');
+  const implausible = implausibleDates(body, today);
+  if (implausible) throw badRequest(implausible);
+  if ((await countKnownMaterials(db, materials)) !== materials.length) throw badRequest('Unknown material');
+
+  // hash before taking a pool connection: bcrypt is slow
+  const [hash, partnerHash] = await Promise.all([body.password, partner?.password].map((pw) => pw && bcrypt.hash(pw, BCRYPT_ROUNDS)));
+
+  try {
+    const userId = await withTransaction(db, async (tx) => {
+      const ownerId = await createParent(tx, body, { passwordHash: hash, role, materials, familyId: null });
+      if (!ownerId) throw conflict('Email already registered');
+      if (partner) {
+        // home materials live on the owner row only; shortcut: partner always gets the other role, add partner.role if same-role parents must be supported
+        const partnerRole = role === 'anne' ? 'baba' : 'anne';
+        const partnerId = await createParent(tx, partner, { passwordHash: partnerHash, role: partnerRole, materials: [], familyId: ownerId });
+        if (!partnerId) throw conflict('Email already registered');
+      }
+      for (const kid of kids) {
+        const childId = await children.insert(tx, ownerId, {
+          name: kid.name.trim(),
+          gender: kid.gender,
+          birthDate: kid.birthDate,
+          school: kid.school,
+          disability: kid.disability,
+          developmentGoals: kid.developmentGoals ?? [],
+          assessment: kid.developmentAnswers ? evaluateDevelopment(kid.developmentAnswers) : null,
+        });
+        await children.addInterests(tx, childId, kid.interests);
+      }
+      return ownerId;
+    });
+    return { id: userId, email, familyId: userId };
+  } catch (err) {
+    if (err.code === FK_VIOLATION) throw badRequest('Unknown interest');
+    throw err;
+  }
+}
+
+export async function verifyCredentials(db, { email, password }) {
+  const normalized = email.toLowerCase();
+  const user = await users.findCredentials(db, normalized);
+  if (!user || !(await bcrypt.compare(password, user.passwordHash))) throw unauthorized('Invalid email or password');
+  return { id: user.id, email: normalized, familyId: user.familyId };
+}

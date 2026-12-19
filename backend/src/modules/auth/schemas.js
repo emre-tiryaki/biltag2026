@@ -1,0 +1,32 @@
+import { date, email, interestIds, name, password } from '../../shared/schemas.js';
+import { childInput } from '../children/schemas.js';
+
+export const credentials = {
+  body: { type: 'object', required: ['email', 'password'], properties: { email, password } },
+};
+
+export const registration = {
+  body: {
+    type: 'object',
+    additionalProperties: false,
+    required: ['email', 'password', 'firstName', 'lastName', 'role', 'birthDate', 'interests', 'materials', 'children'],
+    properties: {
+      email,
+      password,
+      firstName: name,
+      lastName: name,
+      role: { enum: ['anne', 'baba'] },
+      interests: interestIds,
+      birthDate: date,
+      // optional second parent who logs in separately but sees the same children
+      partner: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['email', 'password', 'firstName', 'lastName', 'birthDate', 'interests'],
+        properties: { email, password, firstName: name, lastName: name, birthDate: date, interests: interestIds },
+      },
+      materials: { type: 'array', maxItems: 30, uniqueItems: true, items: { type: 'string', minLength: 1, maxLength: 50 } },
+      children: { type: 'array', minItems: 1, maxItems: 10, items: childInput },
+    },
+  },
+};
