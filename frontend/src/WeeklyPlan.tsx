@@ -132,7 +132,6 @@ export default function WeeklyPlan({ token, childId, name, onClose }: {
           aria-valuemin={0} aria-valuemax={plan.days.length} aria-valuenow={done}>
           <div className="duo-progress__fill" style={{ width: `${(done / plan.days.length) * 100}%` }} />
         </div>
-        <span className="duo-chip duo-chip--streak" aria-label={`${done} gün tamamlandı`}>🔥 {done}</span>
       </div>
 
       <main className="ma-plan__body">
