@@ -169,13 +169,26 @@ body {
 
 /* ---------- minik adımlar: auth page ---------- */
 .ma-header {
+  position: absolute; top: 0; left: 0; right: 0;
   display: flex; align-items: center; justify-content: space-between;
   max-width: 1024px; margin: 0 auto; padding: 16px 24px;
 }
 .ma-brand { display: flex; align-items: center; gap: 8px; font-size: 28px; font-weight: 900; color: var(--duo-green); letter-spacing: -.5px; }
 .ma-brand img { height: 36px; }
-.ma-main { max-width: 480px; margin: 0 auto; padding: 48px 24px; text-align: center; }
+/* full-height column, content centered on the whole page; symmetric padding keeps clear of the header */
+.ma-main {
+  min-height: 100vh; max-width: 480px; margin: 0 auto; padding: 96px 24px;
+  display: flex; flex-direction: column; justify-content: center; text-align: center;
+}
+.ma-hero { align-self: center; }
 .ma-main form { display: flex; flex-direction: column; margin-bottom: 16px; }
 .ma-main .duo-error { margin: 0 0 16px; }
 .ma-hero { width: 180px; margin-bottom: 24px; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.ma-brand, .ma-header .duo-btn { white-space: nowrap; }
+@media (max-width: 480px) {
+  .ma-header { padding: 16px; }
+  .ma-brand { font-size: 22px; }
+  .ma-brand img { height: 28px; }
+  .ma-header .duo-btn { padding: 12px 16px; }
+}
