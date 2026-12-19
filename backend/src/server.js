@@ -5,7 +5,13 @@ import { migrate } from './db/migrate.js';
 
 const config = loadConfig();
 const db = new pg.Pool({ connectionString: config.databaseUrl });
-const app = buildApp({ db, jwtSecret: config.jwtSecret, secureCookies: config.secureCookies, logger: true });
+const app = buildApp({
+  db,
+  jwtSecret: config.jwtSecret,
+  secureCookies: config.secureCookies,
+  trustProxy: config.trustedProxyIp,
+  logger: true,
+});
 app.addHook('onClose', () => db.end());
 
 await migrate(db, app.log);

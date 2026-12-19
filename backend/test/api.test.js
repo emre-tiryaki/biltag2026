@@ -70,6 +70,55 @@ test('cookie sessions expire, use current database identity and are revoked by l
   assert.equal((await app.inject({ url: '/api/children', headers: ownerHeaders })).statusCode, 401);
 });
 
+function registrationRequests(app) {
+  let client = 0;
+  return (payload) => app.inject({
+    method: 'POST',
+    url: '/api/register',
+    headers: apiHeaders,
+    remoteAddress: `127.0.0.${++client}`,
+    payload,
+  });
+}
+
+test('auth requests are limited per route and client IP before validation', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'] });
+  const proxyIp = '192.0.2.10';
+  const clientIp = '198.51.100.1';
+  const otherIp = '198.51.100.2';
+  const app = buildApp({ db: fakeDb(), jwtSecret: 'test-secret', trustProxy: proxyIp });
+  t.after(() => app.close());
+
+  const post = (route, remoteAddress, forwardedFor) => app.inject({
+    method: 'POST',
+    url: `/api/${route}`,
+    remoteAddress,
+    headers: { ...apiHeaders, 'x-forwarded-for': forwardedFor },
+    payload: {},
+  });
+  const routes = ['login', 'register'];
+  for (const route of routes) {
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+      assert.equal((await post(route, proxyIp, clientIp)).statusCode, 400);
+    }
+    const limited = await post(route, proxyIp, clientIp);
+    assert.equal(limited.statusCode, 429);
+    assert.equal(limited.headers['retry-after'], '60');
+    assert.equal(limited.headers['cache-control'], 'no-store');
+    assert.equal((await post(route, proxyIp, otherIp)).statusCode, 400);
+    assert.equal((await post(route, clientIp, otherIp)).statusCode, 429);
+  }
+
+  t.mock.timers.tick(60_000);
+  for (const route of routes) {
+    assert.equal((await post(route, proxyIp, clientIp)).statusCode, 400);
+  }
+
+  const me = await app.inject({ url: '/api/me', remoteAddress: clientIp });
+  assert.equal(me.statusCode, 401);
+  assert.equal(me.headers['x-ratelimit-limit'], undefined);
+});
+
 test('register, login, me', async () => {
   const db = fakeDb();
   const app = buildApp({ db, jwtSecret: 'test-secret' });
@@ -149,9 +198,8 @@ test('register validates and stores development goals for each child', async () 
 test('register requires one family daily duration and accepts the daily limits', async () => {
   const db = fakeDb();
   const app = buildApp({ db, jwtSecret: 'test-secret' });
-  const post = (dailyMinutes, patch = {}) => app.inject({
-    method: 'POST', url: '/api/register', headers: apiHeaders, payload: { ...signup, dailyMinutes, ...patch },
-  });
+  const register = registrationRequests(app);
+  const post = (dailyMinutes, patch = {}) => register({ ...signup, dailyMinutes, ...patch });
 
   for (const invalid of [undefined, null, false, true, '25', -1, 1.5, 1441]) {
     assert.equal((await post(invalid)).statusCode, 400, String(invalid));
@@ -168,7 +216,7 @@ test('register requires one family daily duration and accepts the daily limits',
 test('register rejects bad onboarding data and rolls back', async () => {
   const db = fakeDb();
   const app = buildApp({ db, jwtSecret: 'test-secret' });
-  const post = (payload) => app.inject({ method: 'POST', url: '/api/register', headers: apiHeaders, payload });
+  const post = registrationRequests(app);
 
   assert.equal((await post({ ...signup, firstName: '   ' })).statusCode, 400);
   assert.equal((await post({ ...signup, role: undefined })).statusCode, 400);
@@ -268,7 +316,8 @@ test('profile patches preserve missing fields on legacy accounts and children', 
 test('family account: partner logs in and shares the owner family', async () => {
   const db = fakeDb();
   const app = buildApp({ db, jwtSecret: 'test-secret' });
-  const post = (patch, email = 'a@b.com') => app.inject({ method: 'POST', url: '/api/register', headers: apiHeaders, payload: { ...signup, email, partner: { ...baba, ...patch } } });
+  const register = registrationRequests(app);
+  const post = (patch, email = 'a@b.com') => register({ ...signup, email, partner: { ...baba, ...patch } });
 
   assert.equal((await post({ email: 'A@B.com' })).statusCode, 400);
   assert.equal((await post({ password: '123' })).statusCode, 400);
@@ -296,7 +345,8 @@ test('family account: partner logs in and shares the owner family', async () => 
 test('register rejects nonsense input', async () => {
   const db = fakeDb();
   const app = buildApp({ db, jwtSecret: 'test-secret' });
-  const post = (payload) => app.inject({ method: 'POST', url: '/api/register', headers: apiHeaders, payload: { ...signup, ...payload } });
+  const register = registrationRequests(app);
+  const post = (payload) => register({ ...signup, ...payload });
   const child = (patch) => ({ children: [{ ...signup.children[0], ...patch }] });
   const partner = { email: 'baba@b.com', password: 'password456', firstName: 'Mehmet', lastName: 'Yılmaz', birthDate: '1988-07-01', interests: [] };
 

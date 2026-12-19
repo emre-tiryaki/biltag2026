@@ -15,6 +15,8 @@ Frontend: http://localhost:5173 — Backend: http://localhost:3000
 
 `GET /api/interests` kayıt ekranındaki seçilebilir ilgi alanlarını döndürür. Kayıt isteğinin gövdesi [veritabanı belgelerinde](docs/database.md) yer alır.
 
+Giriş ve kayıt, her uç nokta için IP başına dakikada 5 istek kabul eder. Sonraki istekler `429` ve saniye cinsinden `Retry-After` başlığı döner. Compose, istemci IP bilgisini yalnızca Vite proxy'sinden kabul eder. Sayaçlar backend sürecinin belleğinde tutulur.
+
 Haftalık gelişim planı (oturum gerektirir, ayrıntılar `docs/database.md`):
 
 - `GET /api/children/:id/weekly-plan`: Bugünü kapsayan planı döner. Yoksa `404`, plan oluşturmaz.

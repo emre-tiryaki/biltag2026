@@ -7,6 +7,7 @@ import { apiRequest } from './api';
 const errorText: Record<number, string> = {
   400: 'E-postanı ve en az 8 karakterlik şifreni kontrol et.',
   401: 'E-posta ya da şifre hatalı. Bir daha dene!',
+  429: 'Çok fazla giriş denemesi yaptın. Bir dakika bekleyip tekrar dene.',
 };
 
 export default function App() {
@@ -73,8 +74,8 @@ export default function App() {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ email: form.get('email'), password: form.get('password') }),
     });
-    const data = await res.json();
     if (!res.ok) return setError(errorText[res.status] ?? 'Bir şeyler ters gitti. Birazdan tekrar dener misin?');
+    const data = await res.json();
     signIn(data.email);
   }
 

@@ -14,6 +14,8 @@ services:
   backend:
     build: ./backend
     env_file: .env
+    environment:
+      TRUSTED_PROXY_IP: &frontend_proxy_ip 172.30.23.254
     ports:
       - "${BACKEND_PORT}:${BACKEND_PORT}"
     depends_on:
@@ -23,6 +25,9 @@ services:
   frontend:
     build: ./frontend
     env_file: .env
+    networks:
+      default:
+        ipv4_address: *frontend_proxy_ip
     ports:
       - "${FRONTEND_PORT}:${FRONTEND_PORT}"
     depends_on:
@@ -30,3 +35,10 @@ services:
 
 volumes:
   pgdata:
+
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: 172.30.23.0/24
+          ip_range: 172.30.23.0/25
