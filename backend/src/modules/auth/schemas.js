@@ -9,7 +9,7 @@ export const registration = {
   body: {
     type: 'object',
     additionalProperties: false,
-    required: ['email', 'password', 'firstName', 'lastName', 'role', 'birthDate', 'interests', 'materials', 'children'],
+    required: ['email', 'password', 'firstName', 'lastName', 'role', 'birthDate', 'interests', 'materials', 'dailyMinutes', 'children'],
     properties: {
       email,
       password,
@@ -18,6 +18,7 @@ export const registration = {
       role: { enum: ['anne', 'baba'] },
       interests: interestIds,
       birthDate: date,
+      dailyMinutes: { type: 'integer', minimum: 0, maximum: 1440 },
       // optional second parent who logs in separately but sees the same children
       partner: {
         type: 'object',

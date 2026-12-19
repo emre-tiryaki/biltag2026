@@ -10,7 +10,7 @@ const BCRYPT_ROUNDS = 10;
 const FK_VIOLATION = '23503'; // Postgres: an interest id that does not exist
 
 // Returns the new user's id, or undefined when the email is taken.
-async function createParent(tx, parent, { passwordHash, role, materials, familyId }) {
+async function createParent(tx, parent, { passwordHash, role, materials, familyId, dailyMinutes = null }) {
   const id = await users.insert(tx, {
     email: parent.email.toLowerCase(),
     passwordHash,
@@ -20,6 +20,7 @@ async function createParent(tx, parent, { passwordHash, role, materials, familyI
     role,
     materials,
     familyId,
+    dailyMinutes,
   });
   if (id) await users.addInterests(tx, id, parent.interests);
   return id;
@@ -28,7 +29,7 @@ async function createParent(tx, parent, { passwordHash, role, materials, familyI
 // Creates the owner, the optional partner and all children atomically.
 // Returns the signed-in identity of the owner.
 export async function registerFamily(db, body, today) {
-  const { role, materials, children: kids, partner } = body;
+  const { role, materials, dailyMinutes, children: kids, partner } = body;
   const email = body.email.toLowerCase();
   if (partner?.email.toLowerCase() === email) throw badRequest('Partner email must differ');
   const implausible = implausibleDates(body, today);
@@ -40,7 +41,7 @@ export async function registerFamily(db, body, today) {
 
   try {
     const userId = await withTransaction(db, async (tx) => {
-      const ownerId = await createParent(tx, body, { passwordHash: hash, role, materials, familyId: null });
+      const ownerId = await createParent(tx, body, { passwordHash: hash, role, materials, familyId: null, dailyMinutes });
       if (!ownerId) throw conflict('Email already registered');
       if (partner) {
         // home materials live on the owner row only; shortcut: partner always gets the other role, add partner.role if same-role parents must be supported
