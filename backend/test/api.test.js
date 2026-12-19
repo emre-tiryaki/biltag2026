@@ -82,6 +82,7 @@ function registrationRequests(app) {
 }
 
 test('auth requests are limited per route and client IP before validation', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'] });
   const proxyIp = '192.0.2.10';
   const clientIp = '198.51.100.1';
   const otherIp = '198.51.100.2';
@@ -102,9 +103,15 @@ test('auth requests are limited per route and client IP before validation', asyn
     }
     const limited = await post(route, proxyIp, clientIp);
     assert.equal(limited.statusCode, 429);
-    assert.ok(Number(limited.headers['retry-after']) > 0);
+    assert.equal(limited.headers['retry-after'], '60');
+    assert.equal(limited.headers['cache-control'], 'no-store');
     assert.equal((await post(route, proxyIp, otherIp)).statusCode, 400);
     assert.equal((await post(route, clientIp, otherIp)).statusCode, 429);
+  }
+
+  t.mock.timers.tick(60_000);
+  for (const route of routes) {
+    assert.equal((await post(route, proxyIp, clientIp)).statusCode, 400);
   }
 
   const me = await app.inject({ url: '/api/me', remoteAddress: clientIp });
