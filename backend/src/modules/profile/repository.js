@@ -9,6 +9,16 @@ export async function findParent(q, userId) {
   return parent;
 }
 
+// The family's other parent, if any.
+export async function findPartner(q, familyId, userId) {
+  const { rows: [partner] } = await q.query(
+    `SELECT email, first_name AS "firstName", last_name AS "lastName", role
+     FROM users WHERE (id = $1 OR family_id = $1) AND id <> $2`,
+    [familyId, userId],
+  );
+  return partner ?? null;
+}
+
 // Serialize profile edits within the same family so both sides of age checks stay consistent.
 export async function lockFamily(q, userId) {
   const { rows: [family] } = await q.query(

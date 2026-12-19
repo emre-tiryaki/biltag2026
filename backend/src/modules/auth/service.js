@@ -11,8 +11,10 @@ const FK_VIOLATION = '23503'; // Postgres: an interest id that does not exist
 // compared against when the email is unknown, so response time does not reveal registered emails
 const DUMMY_HASH = bcrypt.hashSync('timing-dummy', BCRYPT_ROUNDS);
 
+export const hashPassword = (password) => bcrypt.hash(password, BCRYPT_ROUNDS);
+
 // Returns the new user's id, or undefined when the email is taken.
-async function createParent(tx, parent, { passwordHash, role, materials, familyId, dailyMinutes = null }) {
+export async function createParent(tx, parent, { passwordHash, role, materials, familyId, dailyMinutes = null }) {
   const id = await users.insert(tx, {
     email: parent.email.toLowerCase(),
     passwordHash,
@@ -39,7 +41,7 @@ export async function registerFamily(db, body, today, session) {
   if ((await countKnownMaterials(db, materials)) !== materials.length) throw badRequest('Unknown material');
 
   // hash before taking a pool connection: bcrypt is slow
-  const [hash, partnerHash] = await Promise.all([body.password, partner?.password].map((pw) => pw && bcrypt.hash(pw, BCRYPT_ROUNDS)));
+  const [hash, partnerHash] = await Promise.all([body.password, partner?.password].map((pw) => pw && hashPassword(pw)));
 
   try {
     await withTransaction(db, async (tx) => {
