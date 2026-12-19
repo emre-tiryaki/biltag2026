@@ -9,7 +9,10 @@ import { useQuiz, type QuizStep } from './quiz/useQuiz';
 type Feedback = 'kolay' | 'uygun' | 'zor';
 type ActivityStep = { text: string; scene: string };
 type Activity = { id: number; title: string; instructions: string; steps: ActivityStep[]; materials: string[]; adaptationNote: string | null };
-type PlanDay = { date: string; domain: string; difficulty: number; reason: string; feedback: Feedback | null; activity: Activity | null };
+type PlanDay = {
+  date: string; domain: string; difficulty: number; reason: string; feedback: Feedback | null; activity: Activity | null;
+  earlier: { id: number; title: string; feedback: Feedback }[];
+};
 type Plan = { id: number; startDate: string; days: PlanDay[] };
 type CheckIn = { energy?: string; preference?: string; challenge?: string };
 
@@ -53,6 +56,9 @@ const FEEDBACK_OPTIONS: { value: Feedback; label: string; icon: string }[] = [
 
 // zigzag offsets of the day nodes, like a winding path
 const PATH_OFFSETS = [0, 56, 84, 56, 0, -56, -84];
+// branches drawn per day node; more finished activities only fill it up to here
+const MAX_BRANCHES = 8;
+const finishedCount = (day: PlanDay) => day.earlier.length + (day.feedback ? 1 : 0);
 const iconOf = (domain: string) => DEVELOPMENT_GOALS.find((goal) => goal.name === domain)?.icon ?? '⭐';
 const weekday = (date: string) => new Date(`${date}T12:00:00`).toLocaleDateString('tr-TR', { weekday: 'long' });
 const shortDate = (date: string) => new Date(`${date}T12:00:00`).toLocaleDateString('tr-TR', { day: 'numeric', month: 'long' });
@@ -126,6 +132,15 @@ export default function WeeklyPlan({ request, childId, name, onClose }: {
     setOpenDate(day.date);
   }
 
+  async function more(day: PlanDay) {
+    setError('');
+    const response = await request(`${url}/days/${day.date}/next-activity`, { method: 'POST' }).catch(() => undefined);
+    if (response?.status === 422) return setError(`Bu alanda bugünlük yeni etkinlik kalmadı. Harika iş çıkardınız! 🌳`);
+    if (!response?.ok) return setError('Yeni etkinlik açılamadı. Tekrar dener misin?');
+    replaceDay(await response.json());
+    setOpenDate(day.date);
+  }
+
   return (
     <div className="ma-plan">
       <div className="ma-quiz__top">
@@ -148,18 +163,30 @@ export default function WeeklyPlan({ request, childId, name, onClose }: {
             const locked = day.date > today;
             const isToday = day.date === today;
             const state = day.feedback ? 'done' : locked ? 'locked' : 'open';
+            const finished = finishedCount(day);
             return (
               <li key={day.date} className="ma-path__step" style={{ transform: `translateX(${PATH_OFFSETS[i % PATH_OFFSETS.length]}px)` }}>
                 {isToday && !day.feedback && <span className="ma-path__bubble">Başla!</span>}
-                <button type="button" className={`ma-path__node ma-path__node--${state}`} disabled={locked}
-                  aria-label={`${weekday(day.date)}, ${day.domain}${locked ? ', kilitli' : day.feedback ? ', tamamlandı' : ''}`}
-                  onClick={() => start(day)}>
-                  <span aria-hidden="true">{state === 'done' ? '✓' : locked ? '🔒' : iconOf(day.domain)}</span>
-                </button>
+                <div className="ma-path__tree">
+                  {Array.from({ length: Math.min(finished, MAX_BRANCHES) }, (_, k) => (
+                    <span key={k} className={`ma-branch ma-branch--${k % 2 ? 'right' : 'left'}`}
+                      style={{ '--level': Math.floor(k / 2) } as React.CSSProperties} aria-hidden="true" />
+                  ))}
+                  <button type="button" className={`ma-path__node ma-path__node--${state}`} disabled={locked}
+                    aria-label={`${weekday(day.date)}, ${day.domain}${locked ? ', kilitli' : day.feedback ? ', tamamlandı' : ''}${finished ? `, ${finished} etkinlik bitti` : ''}`}
+                    onClick={() => start(day)}>
+                    <span aria-hidden="true">{state === 'done' ? '✓' : locked ? '🔒' : iconOf(day.domain)}</span>
+                  </button>
+                </div>
                 <span className={`ma-path__label${isToday ? ' ma-path__label--today' : ''}`}>
                   {isToday ? 'Bugün' : weekday(day.date)}
                   <small>{day.domain}</small>
                 </span>
+                {day.feedback && !locked && (
+                  <button type="button" className="duo-btn duo-btn--ghost ma-path__more" onClick={() => more(day)}>
+                    + Bir etkinlik daha
+                  </button>
+                )}
               </li>
             );
           })}

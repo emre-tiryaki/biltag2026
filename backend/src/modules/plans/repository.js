@@ -16,7 +16,10 @@ const AGE_GAP = 'greatest(a.min_age - $2::int, $2::int - a.max_age, 0)';
 
 const DAY_COLUMNS = `
   d.plan_id, d.date::text AS date, d.domain, d.difficulty, d.reason, d.feedback,
-  a.id AS activity_id, a.title, a.instructions, a.steps, a.materials, a.difficulty AS activity_difficulty, ad.adaptation_note
+  a.id AS activity_id, a.title, a.instructions, a.steps, a.materials, a.difficulty AS activity_difficulty, ad.adaptation_note,
+  (SELECT coalesce(json_agg(json_build_object('id', x.activity_id, 'title', xa.title, 'feedback', x.feedback) ORDER BY x.id), '[]')
+   FROM plan_day_activities x JOIN activities xa ON xa.id = x.activity_id
+   WHERE x.plan_id = d.plan_id AND x.date = d.date) AS earlier
   FROM plan_days d
   JOIN weekly_plans p ON p.id = d.plan_id
   JOIN children c ON c.id = p.child_id
@@ -38,6 +41,8 @@ const toDay = (row) => ({
     difficulty: row.activity_difficulty,
     adaptationNote: row.adaptation_note,
   },
+  // activities finished before the current one that day
+  earlier: row.earlier,
 });
 
 export async function suitableDomains(q, childId) {
@@ -45,21 +50,24 @@ export async function suitableDomains(q, childId) {
   return rows.map((row) => row.domain);
 }
 
-// Best suitable activity for the day: nearest the child's age, then not done by this child
-// before, then nearest difficulty, then most shared interests. Returns its id, or undefined when none is suitable.
-export async function pickActivity(q, { childId, age, domain, difficulty }) {
+// Best suitable activity for the day, other than `exclude`: nearest the child's age, then not done
+// by this child before, then nearest difficulty, then most shared interests. Returns its id, or
+// undefined when none is suitable.
+export async function pickActivity(q, { childId, age, domain, difficulty, exclude = [] }) {
   const { rows } = await q.query(
-    `SELECT a.id ${SUITABLE} AND a.domain = $3
+    `SELECT a.id ${SUITABLE} AND a.domain = $3 AND a.id <> ALL($5::int[])
      ORDER BY
        ${AGE_GAP},
        EXISTS (SELECT 1 FROM plan_days pd JOIN weekly_plans wp ON wp.id = pd.plan_id
-               WHERE wp.child_id = c.id AND pd.activity_id = a.id),
+               WHERE wp.child_id = c.id AND pd.activity_id = a.id)
+         OR EXISTS (SELECT 1 FROM plan_day_activities pa JOIN weekly_plans wp ON wp.id = pa.plan_id
+                    WHERE wp.child_id = c.id AND pa.activity_id = a.id),
        abs(a.difficulty - $4::int),
        (SELECT count(*) FROM child_interests ci JOIN interests i ON i.id = ci.interest_id
         WHERE ci.child_id = c.id AND i.name = ANY(a.interests)) DESC,
        a.id
      LIMIT 1`,
-    [childId, age, domain, difficulty],
+    [childId, age, domain, difficulty, exclude],
   );
   return rows[0]?.id;
 }
@@ -104,6 +112,23 @@ export async function pinActivity(q, { planId, date, activityId }) {
   );
 }
 
+// Moves the rated current activity to the day's earlier ones and makes `activityId` current.
+// The row lock makes a concurrent call find `currentId` gone and change nothing.
+export async function nextActivity(q, { planId, date, currentId, activityId }) {
+  await q.query(
+    `WITH old AS (
+       SELECT activity_id, feedback FROM plan_days
+       WHERE plan_id = $1 AND date = $2 AND activity_id = $3 AND feedback IS NOT NULL FOR UPDATE
+     ), moved AS (
+       INSERT INTO plan_day_activities (plan_id, date, activity_id, feedback)
+       SELECT $1, $2, activity_id, feedback FROM old
+     )
+     UPDATE plan_days SET activity_id = $4, feedback = NULL
+     WHERE plan_id = $1 AND date = $2 AND EXISTS (SELECT 1 FROM old)`,
+    [planId, date, currentId, activityId],
+  );
+}
+
 // Returns whether an opened day was updated.
 export async function setFeedback(q, { childId, date, feedback }) {
   const { rowCount } = await q.query(
@@ -117,10 +142,14 @@ export async function setFeedback(q, { childId, date, feedback }) {
 // Feedback on days from `since` on, oldest first; what Gemini and the fallback may use.
 export async function recentFeedback(q, childId, since) {
   const { rows } = await q.query(
-    `SELECT d.date::text AS date, d.domain, d.difficulty, d.feedback
+    `SELECT d.date::text AS date, d.domain, d.difficulty, f.feedback
      FROM plan_days d JOIN weekly_plans p ON p.id = d.plan_id
-     WHERE p.child_id = $1 AND d.feedback IS NOT NULL AND d.date >= $2
-     ORDER BY d.date`,
+     CROSS JOIN LATERAL (
+       SELECT x.feedback, x.id FROM plan_day_activities x WHERE x.plan_id = d.plan_id AND x.date = d.date
+       UNION ALL SELECT d.feedback, NULL WHERE d.feedback IS NOT NULL
+     ) f
+     WHERE p.child_id = $1 AND d.date >= $2
+     ORDER BY d.date, f.id NULLS LAST`,
     [childId, since],
   );
   return rows;

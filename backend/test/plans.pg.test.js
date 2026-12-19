@@ -118,6 +118,7 @@ async function family(children) {
 
 const getPlan = (headers, id) => app.inject({ method: 'POST', url: `/api/children/${id}/weekly-plan`, headers });
 const open = (headers, id, date) => app.inject({ method: 'POST', url: `/api/children/${id}/weekly-plan/days/${date}/activity`, headers });
+const next = (headers, id, date) => app.inject({ method: 'POST', url: `/api/children/${id}/weekly-plan/days/${date}/next-activity`, headers });
 const rate = (headers, id, date, feedback) => app.inject({
   method: 'PUT', url: `/api/children/${id}/weekly-plan/days/${date}/feedback`, headers, payload: { feedback },
 });
@@ -219,7 +220,7 @@ test('plan: 7 days from today, Gemini sees no name, birth date or disability, on
   const plan = res.json();
   assert.equal(plan.startDate, '2026-12-19');
   assert.deepEqual(plan.days.map((d) => d.date), ['2026-12-19', '2026-12-20', '2026-12-21', '2026-12-22', '2026-12-23', '2026-12-24', '2026-12-25']);
-  assert.deepEqual(plan.days[0], { date: '2026-12-19', domain: GROSS, difficulty: 2, reason: `${GROSS} için`, feedback: null, activity: null });
+  assert.deepEqual(plan.days[0], { date: '2026-12-19', domain: GROSS, difficulty: 2, reason: `${GROSS} için`, feedback: null, activity: null, earlier: [] });
   assert.equal(prompts.length, 1);
   for (const secret of ['Zeynepnur', '2021-11-02', '2021', 'İşitme']) assert.ok(!prompts[0].includes(secret), secret);
   assert.match(prompts[0], /\b5\b/); // age
@@ -283,6 +284,39 @@ test('activity choice: hard rules, then not done, nearest difficulty, interests;
 
   const opened = (await getPlan(owner, id)).json();
   assert.equal(opened.days[0].activity.title, 'dil-muzik');
+});
+
+test('more activities a day: same domain, never repeated that day, only after rating', { skip }, async () => {
+  setToday('2026-12-19');
+  const { owner, partner, ids: [id] } = await family([child({ interests: ['Müzik'], developmentGoals: [LANG, GROSS] })]);
+  replyWith(days([LANG, 3], [GROSS, 2], [LANG, 3], [GROSS, 2], [LANG, 3], [GROSS, 2], [LANG, 3]));
+  await getPlan(owner, id);
+  assert.equal((await next(owner, id, '2026-12-19')).statusCode, 409, 'not opened yet');
+  await open(owner, id, '2026-12-19'); // dil-muzik
+  assert.equal((await next(owner, id, '2026-12-19')).statusCode, 409, 'not rated yet');
+  assert.equal((await next(owner, id, '2026-12-20')).statusCode, 400, 'future day');
+  await rate(owner, id, '2026-12-19', 'uygun');
+
+  const both = await Promise.all([next(owner, id, '2026-12-19'), next(partner, id, '2026-12-19')]);
+  // the later ask sees either the moved day (200) or the new, unrated activity (409)
+  assert.ok(both.some((res) => res.statusCode === 200), both[0].body);
+  assert.ok(both.every((res) => [200, 409].includes(res.statusCode)), both[1].body);
+  const day = (await getPlan(owner, id)).json().days[0];
+  assert.equal(day.activity.title, 'dil-sessiz', 'same domain, not done before');
+  assert.equal(day.feedback, null);
+  assert.deepEqual(day.earlier.map((a) => [a.title, a.feedback]), [['dil-muzik', 'uygun']], 'concurrent asks move one activity');
+
+  const titles = [];
+  for (const feedback of ['kolay', 'zor']) {
+    await rate(owner, id, '2026-12-19', feedback);
+    titles.push((await next(owner, id, '2026-12-19')).json().activity.title);
+  }
+  assert.deepEqual(titles, ['dil-hamur', 'dil-buyuk']);
+  await rate(owner, id, '2026-12-19', 'uygun');
+  assert.equal((await next(owner, id, '2026-12-19')).statusCode, 422, 'every suitable activity done today');
+  const planned = (await getPlan(owner, id)).json().days[0];
+  assert.deepEqual(planned.earlier.map((a) => a.feedback), ['uygun', 'kolay', 'zor']);
+  assert.equal(planned.feedback, 'uygun');
 });
 
 test('disability: only explicitly suitable activities, with the adaptation note', { skip }, async () => {

@@ -427,7 +427,7 @@ body {
 }
 .ma-plan__banner h1 { margin: 0; font-size: 24px; font-weight: 800; }
 .ma-plan__banner p { margin: 4px 0 0; opacity: .9; }
-.ma-path { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; align-items: center; gap: 24px; }
+.ma-path { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; align-items: center; gap: 36px; }
 .ma-path__step { position: relative; display: flex; flex-direction: column; align-items: center; gap: 8px; }
 .ma-path__node {
   --bg: var(--duo-green); --shadow: var(--duo-green-shadow);
@@ -456,7 +456,23 @@ body {
 .ma-day__card .ma-section-label:first-child { margin-top: 0; }
 .ma-day__card p { margin: 0; }
 .ma-day__note { margin-top: 16px !important; padding: 12px; background: var(--duo-blue-bg); border-radius: var(--duo-radius-sm); }
-@media (prefers-reduced-motion: reduce) { .ma-path__node { transition: none; } .ma-path__bubble { animation: none; } }
+/* day tree: one branch with a leaf per finished activity, alternating sides, climbing up */
+.ma-path__tree { position: relative; isolation: isolate; }
+.ma-path__tree .ma-path__node { position: relative; z-index: 1; }
+.ma-branch {
+  --rot: calc(-12deg - var(--level) * 10deg);
+  position: absolute; z-index: 0; left: 50%; top: calc(40px - var(--level) * 9px);
+  width: calc(52px + var(--level) * 8px); height: 6px; border-radius: 999px; background: var(--duo-green-shadow);
+  transform-origin: 0 50%; transform: rotate(var(--rot)); animation: ma-grow .5s cubic-bezier(.3, 1.4, .5, 1) both;
+}
+.ma-branch--left { --rot: calc(192deg + var(--level) * 10deg); }
+.ma-branch::after {
+  content: ''; position: absolute; right: -14px; top: -8px; width: 20px; height: 14px;
+  background: var(--duo-green); border-radius: 0 100% 0 100%;
+}
+@keyframes ma-grow { from { transform: rotate(var(--rot)) scaleX(0); } }
+.ma-path__more { padding: 8px 12px; font-size: 13px; }
+@media (prefers-reduced-motion: reduce) { .ma-path__node { transition: none; } .ma-path__bubble, .ma-branch { animation: none; } }
 
 /* ---------- minik adımlar: activity steps ---------- */
 .ma-day__chip { display: inline-flex; align-items: center; flex: none; }
