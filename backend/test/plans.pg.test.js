@@ -119,12 +119,14 @@ const rate = (headers, id, date, feedback) => app.inject({
   method: 'PUT', url: `/api/children/${id}/weekly-plan/days/${date}/feedback`, headers, payload: { feedback },
 });
 
-test('seed activities cover every domain for ages 3–6', { skip }, () => {
+test('seed provides six activities per domain for ages 3–6', { skip }, () => {
   for (const domain of DEVELOPMENT_GOALS) {
     const own = seed.filter((a) => a.domain === domain);
-    assert.ok(own.length >= 4, domain);
+    assert.equal(own.length, 6, domain);
     assert.ok(new Set(own.map((a) => a.difficulty)).size === 3, `${domain} difficulties`);
-    assert.ok(own.some((a) => a.materials.length === 0), `${domain} needs a material-free activity`);
+    if (domain !== SELF) {
+      assert.ok(own.some((a) => a.materials.length === 0), `${domain} needs a material-free activity`);
+    }
   }
   for (const a of seed) {
     assert.ok(a.min_age >= 3 && a.max_age <= 6, a.title);
@@ -132,6 +134,17 @@ test('seed activities cover every domain for ages 3–6', { skip }, () => {
     assert.ok(a.interests.every((i) => seed.interestNames.includes(i)), `${a.title} interests`);
     assert.ok(a.disabilities.every((d) => DISABILITIES.includes(d) && d !== 'Diğer'), `${a.title} disabilities`);
   }
+});
+
+test('self-care activities list the household supplies they use', { skip }, () => {
+  assert.deepEqual(Object.fromEntries(seed.filter((a) => a.domain === SELF).map((a) => [a.title, a.materials])), {
+    'El yıkama adımları': ['Su', 'Sabun', 'El havlusu'],
+    'Diş fırçalama şarkısı': ['Diş fırçası', 'Diş macunu'],
+    'Oyuncakları yerleştir': ['Oyuncaklar'],
+    'Montunu kendin giy': ['Fermuarlı mont'],
+    'Sofrayı kurmaya yardım': ['Kırılmaz tabak', 'Kaşık', 'Peçete'],
+    'Giyinme sırası': ['Günlük kıyafetler'],
+  });
 });
 
 test('plan: 7 days from today, Gemini sees no name, birth date or disability, one plan per week', { skip }, async () => {

@@ -4,6 +4,7 @@ import { withTransaction } from './transaction.js';
 
 const MIGRATIONS_DIR = new URL('./migrations/', import.meta.url);
 const LOCK_ID = 724519; // any constant; shared by every instance of this app
+const HISTORY_PREFIX = 'biltag:migrations=';
 
 // Applies migrations/*.sql that have not run yet, in file-name order, all in one transaction.
 // Files are immutable once merged: change the schema by adding a new numbered file.
@@ -12,12 +13,23 @@ export async function migrate(db, log) {
   await withTransaction(db, async (tx) => {
     // only one instance migrates when several boot at once
     await tx.query('SELECT pg_advisory_xact_lock($1)', [LOCK_ID]);
-    const { rows: history } = await tx.query(`
+    const { rows: [{ description }] } = await tx.query(
+      "SELECT obj_description(to_regclass('users'), 'pg_class') AS description",
+    );
+    const descriptionLines = description?.split('\n') ?? [];
+    const historyIndex = descriptionLines.findIndex((line) => line.startsWith(HISTORY_PREFIX));
+    const applied = new Set();
+    if (historyIndex !== -1) {
+      const [historyLine] = descriptionLines.splice(historyIndex, 1);
+      for (const name of JSON.parse(historyLine.slice(HISTORY_PREFIX.length))) applied.add(name);
+    }
+
+    const { rows: [legacySchema] } = await tx.query(`
       SELECT obj_description(oid, 'pg_namespace') AS applied
       FROM pg_namespace
       WHERE nspname = 'biltag_migration_history'
     `);
-    const applied = new Set(JSON.parse(history[0]?.applied ?? '[]'));
+    for (const name of JSON.parse(legacySchema?.applied ?? '[]')) applied.add(name);
     const { rows: [legacy] } = await tx.query(
       "SELECT to_regclass('schema_migrations') IS NOT NULL AS has_legacy_table",
     );
@@ -33,11 +45,13 @@ export async function migrate(db, log) {
       log.info({ migration: file }, 'migration applied');
     }
 
-    if (pending.length || legacy.has_legacy_table) {
-      await tx.query('CREATE SCHEMA IF NOT EXISTS biltag_migration_history');
+    if (pending.length || legacySchema || legacy.has_legacy_table) {
+      descriptionLines.push(HISTORY_PREFIX + JSON.stringify([...applied].sort()));
       // COMMENT requires a SQL literal: https://www.postgresql.org/docs/17/sql-comment.html
-      const historyLiteral = escapeLiteral(JSON.stringify([...applied].sort()));
-      await tx.query(`COMMENT ON SCHEMA biltag_migration_history IS ${historyLiteral}`);
+      await tx.query(`COMMENT ON TABLE users IS ${escapeLiteral(descriptionLines.join('\n'))}`);
+    }
+    if (legacySchema) {
+      await tx.query('DROP SCHEMA biltag_migration_history RESTRICT');
     }
     if (legacy.has_legacy_table) {
       await tx.query('DROP TABLE schema_migrations');
