@@ -1,7 +1,8 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import Register from './Register';
 import Dashboard from './Dashboard';
 import AppHeader from './AppHeader';
+import { apiRequest } from './api';
 
 const errorText: Record<number, string> = {
   400: 'E-postanı ve en az 8 karakterlik şifreni kontrol et.',
@@ -9,53 +10,80 @@ const errorText: Record<number, string> = {
 };
 
 export default function App() {
-  // shortcut: token in localStorage is readable by any XSS, move to httpOnly cookie before production
-  const [token, setToken] = useState(() => localStorage.getItem('token'));
-  const [me, setMe] = useState<string | null>(null);
+  const [me, setMe] = useState<{ email: string } | null>(null);
+  const [loadingSession, setLoadingSession] = useState(true);
   const [registering, setRegistering] = useState(false);
   const [error, setError] = useState('');
+  const [logoutPending, setLogoutPending] = useState(false);
+  const [logoutError, setLogoutError] = useState('');
 
   useEffect(() => {
-    if (!token) return;
     const controller = new AbortController();
-    fetch('/api/me', { headers: { Authorization: `Bearer ${token}` }, signal: controller.signal })
-      .then((r) => (r.ok ? r.json() : Promise.reject()))
-      .then((d) => setMe(d.email))
-      .catch(() => {
-        if (!controller.signal.aborted) logout();
+    try {
+      localStorage.removeItem('token');
+    } catch {
+      // Cookie sessions also work when browser storage is disabled.
+    }
+    apiRequest('/api/me', { signal: controller.signal })
+      .then(async (response) => {
+        const user = response.ok ? await response.json() : null;
+        if (!controller.signal.aborted) setMe(user);
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (!controller.signal.aborted) setLoadingSession(false);
       });
     return () => controller.abort();
-  }, [token]);
+  }, []);
 
-  function saveToken(t: string) {
-    localStorage.setItem('token', t);
-    setToken(t);
+  function signIn(email: string) {
+    setMe({ email });
     setRegistering(false);
+    setLogoutError('');
   }
 
-  function logout() {
-    localStorage.removeItem('token');
-    setToken(null);
-    setMe(null);
+  const sessionRequest: typeof apiRequest = useCallback(async (url, options) => {
+    const response = await apiRequest(url, options);
+    if (response.status === 401 && !options?.signal?.aborted) {
+      setMe((current) => current === me ? null : current);
+    }
+    return response;
+  }, [me]);
+
+  async function logout() {
+    setLogoutPending(true);
+    setLogoutError('');
+    try {
+      const response = await sessionRequest('/api/logout', { method: 'POST' });
+      if (response.ok) setMe((current) => current === me ? null : current);
+      else if (response.status !== 401) throw new Error('Logout failed');
+    } catch {
+      setLogoutError('Çıkış yapılamadı. Tekrar dener misin?');
+    } finally {
+      setLogoutPending(false);
+    }
   }
 
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setError('');
     const form = new FormData(e.currentTarget);
-    const res = await fetch('/api/login', {
+    const res = await apiRequest('/api/login', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ email: form.get('email'), password: form.get('password') }),
     });
     const data = await res.json();
     if (!res.ok) return setError(errorText[res.status] ?? 'Bir şeyler ters gitti. Birazdan tekrar dener misin?');
-    saveToken(data.token);
+    signIn(data.email);
   }
 
-  if (registering && !token) return <Register onToken={saveToken} onClose={() => setRegistering(false)} />;
+  if (loadingSession) return <main className="ma-main"><p role="status">Oturum kontrol ediliyor…</p></main>;
 
-  if (token && me) return <Dashboard key={token} token={token} email={me} onLogout={logout} />;
+  if (registering) return <Register onSignedIn={signIn} onClose={() => setRegistering(false)} />;
+
+  if (me) return <Dashboard request={sessionRequest} email={me.email} onLogout={logout}
+    logoutPending={logoutPending} logoutError={logoutError} />;
 
   return (
     <>

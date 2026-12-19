@@ -8,6 +8,7 @@ export function loadConfig(env = process.env) {
   return {
     databaseUrl: required('DATABASE_URL'),
     jwtSecret: required('JWT_SECRET'),
+    secureCookies: env.NODE_ENV === 'production' || env.SESSION_COOKIE_SECURE === 'true',
     port: Number(env.BACKEND_PORT) || 3000,
   };
 }

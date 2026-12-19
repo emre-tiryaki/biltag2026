@@ -11,7 +11,9 @@ docker compose up --build
 
 Frontend: http://localhost:5173 — Backend: http://localhost:3000
 
-Endpoint'ler: `GET /api/interests` (seçilebilir ilgi alanları), `POST /api/register` (kayıt testi cevaplarını alır, gövde için `docs/database.md`), `POST /api/login` (`{ email, password }` alır), ikisi de `{ token }` döner; `GET /api/me` (`Authorization: Bearer <token>`).
+`POST /api/register` ve `POST /api/login` 24 saatlik `HttpOnly` oturum çerezi ayarlar ve `{ email }` döndürür. `GET /api/me` oturumu veritabanından doğrular. `POST /api/logout` oturumu iptal eder ve çerezi siler. HTTPS kurulumunda `SESSION_COOKIE_SECURE=true` kullanın. Önceki sürümden kalan oturumlar için yeniden giriş gerekir. İstek ayrıntıları [backend belgelerinde](backend/README.md) yer alır.
+
+`GET /api/interests` kayıt ekranındaki seçilebilir ilgi alanlarını döndürür. Kayıt isteğinin gövdesi [veritabanı belgelerinde](docs/database.md) yer alır.
 
 Haftalık gelişim planı (oturum gerektirir, ayrıntılar `docs/database.md`):
 

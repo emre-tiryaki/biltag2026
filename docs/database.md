@@ -8,6 +8,7 @@ Backend veritabanına `pg` kütüphanesinin bağlantı havuzu (`pg.Pool`) ile, `
 
 ```mermaid
 erDiagram
+    users ||--o{ auth_sessions : "oturumları"
     users ||--o{ user_interests : "seçer"
     interests ||--o{ user_interests : ""
     users ||--o{ children : "ebeveynidir"
@@ -27,6 +28,11 @@ erDiagram
         TEXT_ARRAY materials "Evde bulunan materyaller"
         SMALLINT daily_minutes "Tüm çocuklara günde ayrılabilecek toplam dakika"
         TIMESTAMPTZ created_at "Kayıt zamanı, varsayılan now()"
+    }
+    auth_sessions {
+        UUID id PK "JWT oturum kimliği"
+        INT user_id FK "Ebeveyn"
+        TIMESTAMPTZ expires_at "Oturum bitişi"
     }
     interests {
         SERIAL id PK
@@ -102,7 +108,7 @@ Profil güncellemeleri mevcut `users`, `children`, `user_interests` ve `child_in
 
 | Kolon | Tip | Kısıtlar | Açıklama |
 |---|---|---|---|
-| `id` | `SERIAL` | `PRIMARY KEY` | Kullanıcının benzersiz kimliği. JWT içine `id` olarak yazılır. |
+| `id` | `SERIAL` | `PRIMARY KEY` | Kullanıcının benzersiz kimliği. |
 | `email` | `TEXT` | `UNIQUE`, `NOT NULL` | Kullanıcının e-posta adresi. Kayıt ve girişte küçük harfe çevrilir, bu yüzden büyük/küçük harf farkı aynı hesabı gösterir. En fazla 254 karakter (API doğrulaması). |
 | `password_hash` | `TEXT` | `NOT NULL` | Parolanın bcrypt hash'i (cost 10). Düz parola hiçbir zaman saklanmaz. Parola 8–72 karakter olmalıdır; bcrypt 72 byte sonrasını yok sayar. |
 | `first_name` | `TEXT` | — | Ad. API'de zorunlu, 1–50 karakter, baştaki/sondaki boşluk silinir. Harfle başlamalı; yalnızca harf (Türkçe dahil), boşluk, `'`, `.` ve `-` içerebilir (rakam, emoji, `<` gibi karakterler `400`). Kolon, bu alan eklenmeden önce açılmış hesaplar için `NULL` olabilir. |
@@ -118,6 +124,10 @@ Profil güncellemeleri mevcut `users`, `children`, `user_interests` ve `child_in
 
 - `users_pkey` — `id` üzerinde, birincil anahtar ile otomatik oluşur.
 - `users_email_key` — `email` üzerinde, `UNIQUE` kısıtı ile otomatik oluşur. Girişteki `WHERE email = $1` sorgusu bu indeksi kullanır.
+
+### `auth_sessions`
+
+`009_auth_sessions.sql` migration'ı her oturum için JWT'deki `jti` değerine karşılık gelen bir UUID, `users(id)` referansı ve 24 saatlik bitiş zamanı saklar. Oturum açma sırasında süresi dolan kayıtlar temizlenir. Çıkış ve kullanıcı silme işlemleri ilgili oturum kayıtlarını kaldırır. PostgreSQL, kullanıcı silindiğinde `ON DELETE CASCADE` uygular.
 
 ### `interests`
 
@@ -231,9 +241,10 @@ Birincil anahtar `(child_id, interest_id)`.
 |---|---|---|
 | `GET /api/interests` | `SELECT id, name, icon FROM interests ORDER BY id` | Kimlik doğrulama gerektirmez; kayıt ekranı açılırken çağrılır. |
 | `GET /api/materials` | `SELECT id, name, icon FROM materials ORDER BY id` | Kimlik doğrulama gerektirmez; kayıt ekranı açılırken çağrılır. |
-| `POST /api/register` | Transaction içinde: `INSERT INTO users ... ON CONFLICT (email) DO NOTHING RETURNING id`, sonra `user_interests`, her çocuk için `children` ve `child_interests` insert'leri | E-posta zaten varsa `409`. Olmayan bir ilgi alanı id'si foreign key hatası verir (`23503`), transaction geri alınır ve API `400` döner. |
-| `POST /api/login` | `SELECT id, password_hash, COALESCE(family_id, id) AS family_id FROM users WHERE email = $1` | Hash `bcrypt.compare` ile doğrulanır. Hatalıysa `401`. Token içine `familyId` yazılır: çocuk verileri bu id ile okunmalıdır. |
-| `GET /api/me` | — | Veritabanına gitmez. `email` ve `familyId` bilgisini JWT'den okur. |
+| `POST /api/register` | Aynı transaction içinde `users`, `user_interests`, `children`, `child_interests` ve `auth_sessions` kayıtlarını ekler | E-posta zaten varsa `409`. Olmayan bir ilgi alanı id'si foreign key hatası verir (`23503`), transaction geri alınır ve API `400` döner. |
+| `POST /api/login` | E-posta ile `users` satırını okur, parola doğrulandıktan sonra `auth_sessions` kaydını ekler | Hash `bcrypt.compare` ile doğrulanır. Hatalıysa `401`. Başarıda `HttpOnly` oturum çerezi ayarlanır. |
+| `GET /api/me` | `auth_sessions` ile `users` join'i | Geçerli oturumun `email` ve `familyId` değerlerini döndürür. |
+| `POST /api/logout` | Oturum kimliğiyle `DELETE FROM auth_sessions` | Oturum çerezini temizler ve `204` döndürür. |
 | `POST /api/development-assessment/preview` | — | `answers` tam 12 öğe içerir. Kabul edilen değerler `0`, `1`, `2` ve `null`. Yanıt yalnızca öneri durumlarını içerir. |
 | `GET /api/children` | Oturumdaki ebeveynin ailesine ait çocukları okur | Her çocuk için yaş, test durumu ve onaylanan hedefler döner. |
 | `PUT /api/children/:id/development-assessment` | Çocuk ve aile kimliği üzerinden `UPDATE` | `answers` ve `developmentGoals` zorunlu. Test durumu ile onaylanan hedefleri kaydeder ve güncellenen çocuk profilini döner. |

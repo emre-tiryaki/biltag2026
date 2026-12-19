@@ -1,14 +1,11 @@
-import { authenticate, familyIdOf } from '../../shared/auth.js';
+import { authenticate } from '../../shared/auth.js';
 import { currentPlan, feedbackUpdate, findPlan, openDay } from './schemas.js';
 import * as service from './service.js';
 
 // Weekly development plan of one child. Family data: never cached.
 export default async function plansRoutes(app) {
   app.addHook('onRequest', authenticate);
-  app.addHook('onRequest', async (req, reply) => {
-    reply.header('Cache-Control', 'no-store');
-  });
-  const scope = (req) => ({ db: app.db, childId: req.params.id, familyId: familyIdOf(req.user), today: app.today() });
+  const scope = (req) => ({ db: app.db, childId: req.params.id, familyId: req.user.familyId, today: app.today() });
 
   app.get('/children/:id/weekly-plan', { schema: findPlan }, async (req) => service.findPlan(scope(req)));
 
