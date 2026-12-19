@@ -286,3 +286,60 @@ test('parents reach only their own family’s children', { skip }, async () => {
   assert.equal((await rate(theirs.owner, id, '2026-12-19', 'uygun')).statusCode, 404);
   assert.equal((await getPlan({}, id)).statusCode, 401);
 });
+
+test('a plan holds only topics; the activity is chosen when its day is opened, from that day’s state', { skip }, async () => {
+  setToday('2026-12-19');
+  // turns 5 on 2026-12-21, in the middle of the plan
+  const { owner, partner, ids: [id] } = await family([child({ birthDate: '2021-12-21', interests: ['Müzik'], developmentGoals: [LANG] })]);
+  const planned = days([LANG, 3], [COG, 1], [LANG, 3], [GROSS, 2], [LANG, 3], [COG, 1], [LANG, 2]);
+  prompts.length = 0;
+  // Gemini tries to slip activities in: they are dropped
+  geminiReply = async () => JSON.stringify({ days: planned.map((d) => ({ ...d, activity: 'dil-muzik', activityId: 1 })) });
+  const plan = (await getPlan(owner, id)).json();
+  assert.deepEqual(plan.days.map(({ domain, difficulty, reason }) => ({ domain, difficulty, reason })), planned);
+  assert.ok(plan.days.every((d) => d.activity === null), 'no activity in a new plan');
+  for (const [title] of FIXTURES) assert.ok(!prompts[0].includes(title), `prompt mentions ${title}`);
+  const pinned = async () => (await pool.query(
+    'SELECT date::text FROM plan_days WHERE plan_id = $1 AND activity_id IS NOT NULL ORDER BY date', [plan.id],
+  )).rows.map((r) => r.date);
+  assert.deepEqual(await pinned(), []);
+
+  // future days stay topic-only: they cannot be opened or rated
+  for (const date of ['2026-12-20', '2026-12-25']) {
+    assert.equal((await open(partner, id, date)).statusCode, 400);
+    assert.equal((await rate(owner, id, date, 'uygun')).statusCode, 409);
+  }
+  assert.deepEqual(await pinned(), []);
+
+  // chosen from what the home has on the day: a ball bought after planning counts
+  const materials = (list) => pool.query('UPDATE users SET materials = $2 WHERE id = (SELECT user_id FROM children WHERE id = $1)', [id, list]);
+  await materials(['Oyun hamuru', 'Top']);
+  assert.equal((await open(owner, id, '2026-12-19')).json().activity.title, 'dil-top');
+  assert.deepEqual(await pinned(), ['2026-12-19'], 'only the opened day is pinned');
+  // once pinned it stays, even when the ball is gone
+  await materials(['Oyun hamuru']);
+  assert.equal((await open(partner, id, '2026-12-19')).json().activity.title, 'dil-top');
+
+  // age on the day: at 5 the 5–6 activity becomes suitable
+  setToday('2026-12-21');
+  assert.equal((await open(owner, id, '2026-12-21')).json().activity.title, 'dil-buyuk');
+  // a past day that was never opened can still be opened
+  assert.equal((await open(owner, id, '2026-12-20')).json().activity.title, 'bilis-gorme');
+  assert.deepEqual(await pinned(), ['2026-12-19', '2026-12-20', '2026-12-21']);
+  const after = (await getPlan(owner, id)).json();
+  assert.equal(after.id, plan.id);
+  assert.deepEqual(after.days.slice(3).map((d) => d.activity), [null, null, null, null]);
+
+  // past days of the previous plan stay openable once a new plan has started
+  setToday('2026-12-26');
+  geminiReply = async () => { throw new Error('down'); };
+  assert.notEqual((await getPlan(owner, id)).json().id, plan.id);
+  assert.equal((await open(owner, id, '2026-12-22')).json().activity.title, 'kaba-isitme');
+
+  // suitability is checked again on the day: nothing suitable left means 422 and nothing pinned
+  await pool.query("UPDATE children SET disability = 'Diğer' WHERE id = $1", [id]);
+  const none = await open(owner, id, '2026-12-23');
+  assert.equal(none.statusCode, 422);
+  assert.deepEqual(none.json(), { error: 'No suitable activities for this child' });
+  assert.deepEqual(await pinned(), ['2026-12-19', '2026-12-20', '2026-12-21', '2026-12-22']);
+});
