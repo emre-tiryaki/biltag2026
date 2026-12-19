@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import Calendar, { today } from './quiz/Calendar';
 import Choice from './quiz/Choice';
+import DurationWheel from './quiz/DurationWheel';
 import QuizShell from './quiz/QuizShell';
 import { useQuiz, type QuizStep } from './quiz/useQuiz';
 import { badName, childDateError, MAX_PARENT_AGE, okName, parentDateError } from './validation';
@@ -26,7 +27,8 @@ const GENDERS = [
 // keep in sync with DISABILITIES in backend/src/app.js
 const DISABILITIES = ['İşitme', 'Görme', 'Fiziksel', 'Otizm', 'Dikkat eksikliği', 'Öğrenme güçlüğü', 'Down sendromu', 'Diğer'];
 const MAX_CHILDREN = 10;
-const MINUTES_PER_DAY = 24 * 60;
+const HOURS_PER_DAY = 24;
+const MINUTES_PER_HOUR = 60;
 const errorText: Record<number, string> = {
   400: 'Bilgilerden biri eksik ya da hatalı. Geri dönüp kontrol eder misin?',
   409: 'Bu e-posta (ya da eşinin e-postası) zaten kayıtlı. Başka bir adres dener misin?',
@@ -45,7 +47,8 @@ export default function Register({ onToken, onClose }: { onToken: (t: string) =>
   const [interests, setInterests] = useState<number[]>([]);
   const [childCount, setChildCount] = useState('');
   const [children, setChildren] = useState<Child[]>([]);
-  const [dailyMinutes, setDailyMinutes] = useState<number>();
+  const [timeHours, setTimeHours] = useState('');
+  const [timeMinutes, setTimeMinutes] = useState('');
   const [materials, setMaterials] = useState<string[]>([]);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -73,7 +76,11 @@ export default function Register({ onToken, onClose }: { onToken: (t: string) =>
       setChildren((cs) => Array.from({ length: n }, (_, i) => cs[i] ?? { name: '', birthDate: '', interests: [] }));
   }
   const countValid = children.length > 0 && Number(childCount) === children.length;
-  const validDailyMinutes = dailyMinutes !== undefined && Number.isInteger(dailyMinutes) && dailyMinutes >= 0 && dailyMinutes <= MINUTES_PER_DAY;
+  const fullDay = timeHours === String(HOURS_PER_DAY);
+  const selectedMinutes = fullDay ? '0' : timeMinutes;
+  const dailyMinutes = timeHours !== '' && selectedMinutes !== ''
+    ? Number(timeHours) * MINUTES_PER_HOUR + Number(selectedMinutes)
+    : undefined;
   const setChild = (i: number, patch: Partial<Child>) =>
     setChildren((cs) => cs.map((c, j) => (j === i ? { ...c, ...patch } : c)));
 
@@ -196,18 +203,16 @@ export default function Register({ onToken, onClose }: { onToken: (t: string) =>
       ),
     },
     {
-      title: `Çocuklara günde toplam kaç dakika ${family ? 'ayırabilirsiniz' : 'ayırabilirsin'}?`,
-      valid: validDailyMinutes,
+      title: children.length === 1
+        ? 'Çocuğunuza günde toplam ne kadar vakit ayırabilirsiniz?'
+        : `Çocuklara günde toplam ne kadar vakit ${family ? 'ayırabilirsiniz' : 'ayırabilirsin'}?`,
+      valid: dailyMinutes !== undefined,
       body: (
-        <>
-          <input className="duo-input" type="number" inputMode="numeric" aria-label="Toplam günlük süre (dakika)"
-            min={0} max={MINUTES_PER_DAY} step={1} required autoFocus placeholder="Dakika"
-            aria-invalid={dailyMinutes !== undefined && !validDailyMinutes} value={dailyMinutes ?? ''}
-            onChange={(e) => setDailyMinutes(e.target.value === '' ? undefined : e.target.valueAsNumber)} />
-          {dailyMinutes !== undefined && !validDailyMinutes && (
-            <span className="duo-error">0 ile {MINUTES_PER_DAY} arasında bir tam sayı gir.</span>
-          )}
-        </>
+        <div className="ma-duration">
+          <DurationWheel label="Saat" max={HOURS_PER_DAY} value={timeHours} onChange={setTimeHours} autoFocus />
+          <DurationWheel label="Dakika" max={MINUTES_PER_HOUR - 1} value={selectedMinutes}
+            onChange={setTimeMinutes} disabled={fullDay} />
+        </div>
       ),
     },
     ...children.flatMap((c, i): QuizStep[] => {
