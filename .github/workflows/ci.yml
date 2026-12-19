@@ -22,7 +22,7 @@ jobs:
           - dir: backend
             check: npm test
           - dir: frontend
-            check: npm run build # tsc --noEmit + vite build
+            check: npm run build && npm test # tsc --noEmit + vite build, quiz logic tests
     name: ${{ matrix.dir }}
     runs-on: ubuntu-latest
     defaults:
