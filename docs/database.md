@@ -45,7 +45,8 @@ erDiagram
         DATE birth_date "Doğum tarihi"
         TEXT school "anaokulu / ilkokul / NULL"
         TEXT disability "Engel durumu seçeneği, yoksa NULL"
-        TEXT_ARRAY development_goals "Çocuğun gelişim hedefleri"
+        TEXT_ARRAY development_goals "Ebeveynin onayladığı gelişim hedefleri"
+        JSONB development_assessment "Son gelişim testi"
     }
     child_interests {
         INT child_id PK,FK
@@ -127,13 +128,16 @@ Birincil anahtar `(user_id, interest_id)`: aynı ilgi alanı bir kullanıcıya i
 | `birth_date` | `DATE` | `NOT NULL` | Doğum tarihi (`YYYY-MM-DD`, API geçersiz günleri reddeder). Gelecekte olamaz, çocuk en fazla 18 yaşında olabilir ve her ebeveyn çocuktan en az 12 yaş büyük olmalıdır (`implausibleDates`, `backend/src/app.js`; frontend'de aynı kurallar `frontend/src/validation.ts`). Sunucu UTC'de çalıştığı için "bugün" bir gün ileri alınır. |
 | `school` | `TEXT` | `CHECK (school IN ('anaokulu', 'ilkokul'))` | Gittiği okul. Okula gitmiyorsa `NULL`. |
 | `disability` | `TEXT` | — | Engel durumu. API yalnızca sabit seçenekleri kabul eder (`backend/src/app.js`, `DISABILITIES`: `İşitme`, `Görme`, `Fiziksel`, `Otizm`, `Dikkat eksikliği`, `Öğrenme güçlüğü`, `Down sendromu`, `Diğer`). Yoksa `NULL`. Bu kural eklenmeden önce yazılmış serbest metinler kolonda kalabilir. |
-| `development_goals` | `TEXT[]` | `NOT NULL`, varsayılan `'{}'` | Kayıtta bu çocuk için seçilen gelişim hedefleri. Altı seçenekten birden fazlası seçilebilir. Gönderilmezse boş dizi saklanır. |
+| `development_goals` | `TEXT[]` | `NOT NULL`, varsayılan `'{}'` | Ebeveynin çocuk için onayladığı gelişim hedefleri. Boş dizi genel etkinlik programını getirir. |
+| `development_assessment` | `JSONB` | — | Son testin 12 cevabı, gelişim alanı puanları ve sistem önerileri. Testi henüz çözmemiş çocuklarda `NULL`. |
 
 **İndeksler:**
 
 - `children_user_id_idx` — `user_id` üzerinde, bir kullanıcının çocuklarını bulmak için.
 
 Her kullanıcının en az 1, en fazla 10 çocuğu olmalıdır (API'de `minItems: 1`, `maxItems: 10`). Kayıt ekranında çocuk sayısı 1–10 arası sayı olarak yazılır.
+
+Test sonucu aynı çocuk satırına yazılır. Tekrar testte cevaplar, puanlar, öneriler ve ebeveynin seçimleri tek sorguda güncellenir. Böylece program her okumada bu çocuğun güncel yaşı ve onaylanan hedefleriyle oluşturulur.
 
 ### `child_interests`
 
@@ -155,6 +159,10 @@ Birincil anahtar `(child_id, interest_id)`.
 | `POST /api/register` | Transaction içinde: `INSERT INTO users ... ON CONFLICT (email) DO NOTHING RETURNING id`, sonra `user_interests`, her çocuk için `children` ve `child_interests` insert'leri | E-posta zaten varsa `409`. Olmayan bir ilgi alanı id'si foreign key hatası verir (`23503`), transaction geri alınır ve API `400` döner. |
 | `POST /api/login` | `SELECT id, password_hash, COALESCE(family_id, id) AS family_id FROM users WHERE email = $1` | Hash `bcrypt.compare` ile doğrulanır. Hatalıysa `401`. Token içine `familyId` yazılır: çocuk verileri bu id ile okunmalıdır. |
 | `GET /api/me` | — | Veritabanına gitmez. `email` ve `familyId` bilgisini JWT'den okur. |
+| `POST /api/development-assessment/preview` | — | `answers` tam 12 öğe içerir. Kabul edilen değerler `0`, `1`, `2` ve `null`. Yanıt yalnızca öneri durumlarını içerir. |
+| `POST /api/development-program/preview` | — | `age` (0–18) ve `developmentGoals` ile kayıt sırasında etkinlik programı önizler. |
+| `GET /api/children` | Oturumdaki ebeveynin ailesine ait çocukları okur | Her çocuk için yaş, test durumu, onaylanan hedefler ve etkinlik programı döner. |
+| `PUT /api/children/:id/development-assessment` | Çocuk ve aile kimliği üzerinden `UPDATE` | `answers` ve `developmentGoals` zorunlu. Güncellenen çocuk profili ve programı döner. |
 
 `POST /api/register` gövdesi:
 
@@ -180,11 +188,13 @@ Birincil anahtar `(child_id, interest_id)`.
 
 `partner` isteğe bağlıdır (aile hesabı). Gelirse aynı transaction içinde `family_id` hesabı açan kullanıcı olan ikinci bir `users` satırı ve onun `user_interests` satırları eklenir. Ad, soyad, doğum tarihi ve ilgi alanları ana kullanıcıyla aynı kurallarla zorunludur; rol otomatik olarak diğer roldür. E-postası ana e-postayla aynıysa `400`, zaten kayıtlıysa `409` döner ve hiçbir satır kalmaz.
 
+Kayıt isteği 0–18 yaşındaki tüm çocuklar için `developmentAnswers` alanını içerebilir. Önceki kayıt istemcileri bu alan olmadan çalışmaya devam eder. Bir alanda cevaplardan biri `null` ise alan puanı da `null` saklanır. Diğer cevap 2 ise sonuç `provisional`, aksi durumda `observe` olur. Puanlar ve ham cevaplar profil API yanıtında yer almaz.
+
 ## Şema yönetimi
 
 Migration aracı yok. Tablolar, backend her açıldığında `backend/src/server.js` içinde `CREATE TABLE IF NOT EXISTS` ile oluşturulur. Bu yüzden:
 
-- Var olan tabloya yeni kolon eklemek `CREATE TABLE` ile olmaz; tablo zaten var olduğu için sorgu hiçbir şey yapmaz. `users.first_name`, `users.last_name`, `users.materials`, `interests.icon`, `children.name`, `children.gender` ve `children.development_goals` bu yüzden `ALTER TABLE ... ADD COLUMN IF NOT EXISTS` ile eklenir.
+- Var olan tabloya yeni kolon eklemek `CREATE TABLE` ile olmaz; tablo zaten var olduğu için sorgu hiçbir şey yapmaz. `users.first_name`, `users.last_name`, `users.materials`, `interests.icon`, `children.name`, `children.gender`, `children.development_goals` ve `children.development_assessment` bu yüzden `ALTER TABLE ... ADD COLUMN IF NOT EXISTS` ile eklenir.
 - `server.js` içindeki nota göre tablolar çoğaldığında bir migration aracına geçilecek.
 
 ## Veritabanına bağlanma

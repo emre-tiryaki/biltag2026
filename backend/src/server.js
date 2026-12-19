@@ -57,6 +57,7 @@ CREATE TABLE IF NOT EXISTS children (
 ALTER TABLE children ADD COLUMN IF NOT EXISTS name TEXT;
 ALTER TABLE children ADD COLUMN IF NOT EXISTS gender TEXT CHECK (gender IN ('kiz', 'erkek'));
 ALTER TABLE children ADD COLUMN IF NOT EXISTS development_goals TEXT[] NOT NULL DEFAULT '{}';
+ALTER TABLE children ADD COLUMN IF NOT EXISTS development_assessment JSONB;
 CREATE INDEX IF NOT EXISTS children_user_id_idx ON children (user_id);
 
 CREATE TABLE IF NOT EXISTS child_interests (

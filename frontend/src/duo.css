@@ -213,6 +213,19 @@ body {
 .ma-hint { margin: -12px 0 16px; }
 .ma-interest { display: flex; flex-direction: column; align-items: center; gap: 8px; width: 100%; }
 .ma-interest__icon { font-size: 48px; line-height: 1; }
+.ma-assessment-intro h2 { margin: 0 0 8px; font-size: 22px; }
+.ma-assessment-intro p { margin: 0; }
+.ma-assessment-options { display: grid; gap: 12px; width: 100%; max-width: 400px; margin: 0 auto; }
+.ma-assessment-options .duo-choice { justify-content: center; }
+.ma-goal-check { font-size: 22px; line-height: 1; }
+.ma-goal-tag { border-radius: 999px; padding: 2px 8px; background: var(--duo-green-bg); color: var(--duo-text); font-size: 13px; }
+.ma-goal-detail { font-size: 13px; }
+.ma-child-profile { margin-bottom: 24px; padding: 16px; border: 2px solid var(--duo-border); border-radius: var(--duo-radius-sm); }
+.ma-child-profile h2 { margin: 0; }
+.ma-activities { display: grid; gap: 12px; list-style: none; padding: 0; text-align: left; }
+.ma-activities li { border: 2px solid var(--duo-border); border-radius: var(--duo-radius-sm); padding: 12px; }
+.ma-activities small { display: block; }
+.ma-activities p { margin: 8px 0 0; }
 
 /* birth date calendar */
 .ma-cal { padding: 16px; }
