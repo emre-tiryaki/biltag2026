@@ -8,27 +8,58 @@ Backend veritabanına `pg` kütüphanesinin bağlantı havuzu (`pg.Pool`) ile, `
 
 ```mermaid
 erDiagram
+    users ||--o{ user_interests : "seçer"
+    interests ||--o{ user_interests : ""
+    users ||--o{ children : "ebeveynidir"
+    children ||--o{ child_interests : "seçer"
+    interests ||--o{ child_interests : ""
+
     users {
         SERIAL id PK "Otomatik artan birincil anahtar"
         TEXT email UK "Benzersiz, küçük harfe çevrilmiş e-posta"
         TEXT password_hash "bcrypt ile hashlenmiş parola"
+        TEXT first_name "Ad"
+        TEXT last_name "Soyad"
+        TEXT_ARRAY materials "Evde bulunan materyaller"
         TIMESTAMPTZ created_at "Kayıt zamanı, varsayılan now()"
+    }
+    interests {
+        SERIAL id PK
+        TEXT name UK "İlgi alanı adı"
+    }
+    user_interests {
+        INT user_id PK,FK
+        INT interest_id PK,FK
+    }
+    children {
+        SERIAL id PK
+        INT user_id FK "Ebeveyn"
+        DATE birth_date "Doğum tarihi"
+        TEXT school "anaokulu / ilkokul / NULL"
+        TEXT disability "Engel durumu, yoksa NULL"
+    }
+    child_interests {
+        INT child_id PK,FK
+        INT interest_id PK,FK
     }
 ```
 
-Şu an şemada tek tablo var. Tablolar arası ilişki (foreign key) yok.
+Kayıt bir test (adım adım soru) şeklinde yapılır. Bütün cevaplar tek `POST /api/register` isteğiyle gelir ve tek transaction içinde yazılır. Bir adım hata verirse hiçbir satır kalmaz.
 
 ## Tablolar
 
 ### `users`
 
-**Amaç:** Uygulamaya kayıt olan kullanıcıları ve giriş için gereken kimlik bilgilerini saklar. E-posta/parola tabanlı kimlik doğrulamanın tek veri kaynağıdır.
+**Amaç:** Uygulamaya kayıt olan ebeveynleri, giriş bilgilerini ve kayıt testindeki kişisel cevaplarını saklar.
 
 | Kolon | Tip | Kısıtlar | Açıklama |
 |---|---|---|---|
 | `id` | `SERIAL` | `PRIMARY KEY` | Kullanıcının benzersiz kimliği. JWT içine `id` olarak yazılır. |
 | `email` | `TEXT` | `UNIQUE`, `NOT NULL` | Kullanıcının e-posta adresi. Kayıt ve girişte küçük harfe çevrilir, bu yüzden büyük/küçük harf farkı aynı hesabı gösterir. En fazla 254 karakter (API doğrulaması). |
 | `password_hash` | `TEXT` | `NOT NULL` | Parolanın bcrypt hash'i (cost 10). Düz parola hiçbir zaman saklanmaz. Parola 8–72 karakter olmalıdır; bcrypt 72 byte sonrasını yok sayar. |
+| `first_name` | `TEXT` | — | Ad. API'de zorunlu, 1–50 karakter, baştaki/sondaki boşluk silinir. Kolon, bu alan eklenmeden önce açılmış hesaplar için `NULL` olabilir. |
+| `last_name` | `TEXT` | — | Soyad. `first_name` ile aynı kurallar. |
+| `materials` | `TEXT[]` | `NOT NULL`, varsayılan `'{}'` | Evde bulunan materyaller (ör. `Oyun hamuru`, `Yapboz`). Seçenek listesi frontend'de sabittir (`frontend/src/Register.tsx`, `MATERIALS`). En fazla 30 öğe, her biri en fazla 50 karakter. Boş olabilir. |
 | `created_at` | `TIMESTAMPTZ` | `NOT NULL`, varsayılan `now()` | Hesabın oluşturulduğu zaman (saat dilimi bilgisiyle). |
 
 **İndeksler:**
@@ -36,19 +67,87 @@ erDiagram
 - `users_pkey` — `id` üzerinde, birincil anahtar ile otomatik oluşur.
 - `users_email_key` — `email` üzerinde, `UNIQUE` kısıtı ile otomatik oluşur. Girişteki `WHERE email = $1` sorgusu bu indeksi kullanır.
 
-**Kullanıldığı yerler (`backend/src/app.js`):**
+### `interests`
+
+**Amaç:** Kayıt testinde seçilebilen ilgi alanlarının listesi. Hem ebeveyn hem çocuk ilgi alanları bu tablodan gelir. Frontend listeyi `GET /api/interests` ile çeker.
+
+| Kolon | Tip | Kısıtlar | Açıklama |
+|---|---|---|---|
+| `id` | `SERIAL` | `PRIMARY KEY` | İlgi alanının kimliği. Join tablolarında kullanılır. |
+| `name` | `TEXT` | `UNIQUE`, `NOT NULL` | Ekranda görünen ad (ör. `Müzik`). |
+
+Başlangıç verisi `backend/src/server.js` içinde `INSERT ... ON CONFLICT (name) DO NOTHING` ile her açılışta eklenir. Yeni ilgi alanı eklemek için listeye satır eklemek yeterlidir. Var olan satırı silmek, onu seçmiş kullanıcılar yüzünden foreign key hatası verir.
+
+### `user_interests`
+
+**Amaç:** Ebeveyn ile ilgi alanları arasındaki çoka-çok ilişki.
+
+| Kolon | Tip | Kısıtlar | Açıklama |
+|---|---|---|---|
+| `user_id` | `INT` | `NOT NULL`, FK `users(id)` `ON DELETE CASCADE` | Kullanıcı silinirse satırları da silinir. |
+| `interest_id` | `INT` | `NOT NULL`, FK `interests(id)` | Seçilen ilgi alanı. |
+
+Birincil anahtar `(user_id, interest_id)`: aynı ilgi alanı bir kullanıcıya iki kez yazılamaz. API 0–50 benzersiz id kabul eder; "en az bir seçim" kuralı yalnızca frontend'dedir.
+
+### `children`
+
+**Amaç:** Kullanıcının çocukları. Her çocuk bir satırdır; kullanıcının kaç çocuğu olduğu satır sayısından çıkar (ayrı bir sayı kolonu yok).
+
+| Kolon | Tip | Kısıtlar | Açıklama |
+|---|---|---|---|
+| `id` | `SERIAL` | `PRIMARY KEY` | Çocuğun kimliği. |
+| `user_id` | `INT` | `NOT NULL`, FK `users(id)` `ON DELETE CASCADE` | Ebeveyn. |
+| `birth_date` | `DATE` | `NOT NULL` | Doğum tarihi (`YYYY-MM-DD`, API geçersiz günleri reddeder). |
+| `school` | `TEXT` | `CHECK (school IN ('anaokulu', 'ilkokul'))` | Gittiği okul. Okula gitmiyorsa `NULL`. |
+| `disability` | `TEXT` | — | Engel durumu, serbest metin, en fazla 200 karakter. Yoksa `NULL`. |
+
+**İndeksler:**
+
+- `children_user_id_idx` — `user_id` üzerinde, bir kullanıcının çocuklarını bulmak için.
+
+Kullanıcı başına en fazla 10 çocuk API'de sınırlıdır; kayıt ekranında 0–5 arası seçilebilir.
+
+### `child_interests`
+
+**Amaç:** Çocuk ile ilgi alanları arasındaki çoka-çok ilişki.
+
+| Kolon | Tip | Kısıtlar | Açıklama |
+|---|---|---|---|
+| `child_id` | `INT` | `NOT NULL`, FK `children(id)` `ON DELETE CASCADE` | Çocuk silinirse satırları da silinir. |
+| `interest_id` | `INT` | `NOT NULL`, FK `interests(id)` | Seçilen ilgi alanı. |
+
+Birincil anahtar `(child_id, interest_id)`.
+
+## Kullanıldığı yerler (`backend/src/app.js`)
 
 | Endpoint | Sorgu | Not |
 |---|---|---|
-| `POST /api/register` | `INSERT INTO users (email, password_hash) ... ON CONFLICT (email) DO NOTHING RETURNING id` | E-posta zaten varsa satır dönmez, API `409` döner. |
+| `GET /api/interests` | `SELECT id, name FROM interests ORDER BY id` | Kimlik doğrulama gerektirmez; kayıt ekranı açılırken çağrılır. |
+| `POST /api/register` | Transaction içinde: `INSERT INTO users ... ON CONFLICT (email) DO NOTHING RETURNING id`, sonra `user_interests`, her çocuk için `children` ve `child_interests` insert'leri | E-posta zaten varsa `409`. Olmayan bir ilgi alanı id'si foreign key hatası verir (`23503`), transaction geri alınır ve API `400` döner. |
 | `POST /api/login` | `SELECT id, password_hash FROM users WHERE email = $1` | Hash `bcrypt.compare` ile doğrulanır. Hatalıysa `401`. |
 | `GET /api/me` | — | Veritabanına gitmez. Bilgiyi JWT'den okur. |
 
+`POST /api/register` gövdesi:
+
+```json
+{
+  "email": "ayse@ornek.com",
+  "password": "en-az-8-karakter",
+  "firstName": "Ayşe",
+  "lastName": "Yılmaz",
+  "interests": [1, 4],
+  "materials": ["Oyun hamuru", "Yapboz"],
+  "children": [
+    { "birthDate": "2020-05-01", "school": "anaokulu", "disability": null, "interests": [2, 5] }
+  ]
+}
+```
+
 ## Şema yönetimi
 
-Migration aracı yok. Tablo, backend her açıldığında `backend/src/server.js` içinde `CREATE TABLE IF NOT EXISTS` ile oluşturulur. Bu yüzden:
+Migration aracı yok. Tablolar, backend her açıldığında `backend/src/server.js` içinde `CREATE TABLE IF NOT EXISTS` ile oluşturulur. Bu yüzden:
 
-- Var olan tabloya yeni kolon eklemek bu sorguyla olmaz; tablo zaten var olduğu için sorgu hiçbir şey yapmaz.
+- Var olan tabloya yeni kolon eklemek `CREATE TABLE` ile olmaz; tablo zaten var olduğu için sorgu hiçbir şey yapmaz. `users` tablosundaki `first_name`, `last_name` ve `materials` bu yüzden `ALTER TABLE ... ADD COLUMN IF NOT EXISTS` ile eklenir.
 - `server.js` içindeki nota göre tablolar çoğaldığında bir migration aracına geçilecek.
 
 ## Veritabanına bağlanma
@@ -59,4 +158,4 @@ Compose yığını çalışırken:
 docker compose exec db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB"'
 ```
 
-Tabloyu görmek için `psql` içinde `\d users` çalıştır.
+Bir tabloyu görmek için `psql` içinde `\d users` (veya `\d children` vb.) çalıştır. Tüm tablolar için `\dt`.

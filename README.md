@@ -11,7 +11,7 @@ docker compose up --build
 
 Frontend: http://localhost:5173 — Backend: http://localhost:3000
 
-Endpoint'ler: `POST /api/register`, `POST /api/login` (`{ email, password }` alır, `{ token }` döner), `GET /api/me` (`Authorization: Bearer <token>`).
+Endpoint'ler: `GET /api/interests` (seçilebilir ilgi alanları), `POST /api/register` (kayıt testi cevaplarını alır, gövde için `docs/database.md`), `POST /api/login` (`{ email, password }` alır), ikisi de `{ token }` döner; `GET /api/me` (`Authorization: Bearer <token>`).
 
 > Aşağıdaki kurallar yığından bağımsızdır ve her katkıda geçerlidir.
 

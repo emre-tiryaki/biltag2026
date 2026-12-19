@@ -1,16 +1,16 @@
 import { useEffect, useState, type FormEvent } from 'react';
+import Register from './Register';
 
 const errorText: Record<number, string> = {
   400: 'E-postanı ve en az 8 karakterlik şifreni kontrol et.',
   401: 'E-posta ya da şifre hatalı. Bir daha dene!',
-  409: 'Bu e-posta zaten kayıtlı. Giriş yapmayı dene?',
 };
 
 export default function App() {
   // shortcut: token in localStorage is readable by any XSS, move to httpOnly cookie before production
   const [token, setToken] = useState(() => localStorage.getItem('token'));
   const [me, setMe] = useState<string | null>(null);
-  const [mode, setMode] = useState<'login' | 'register'>('login');
+  const [registering, setRegistering] = useState(false);
   const [error, setError] = useState('');
 
   useEffect(() => {
@@ -20,6 +20,12 @@ export default function App() {
       .then((d) => setMe(d.email))
       .catch(() => logout());
   }, [token]);
+
+  function saveToken(t: string) {
+    localStorage.setItem('token', t);
+    setToken(t);
+    setRegistering(false);
+  }
 
   function logout() {
     localStorage.removeItem('token');
@@ -31,23 +37,17 @@ export default function App() {
     e.preventDefault();
     setError('');
     const form = new FormData(e.currentTarget);
-    const res = await fetch(`/api/${mode}`, {
+    const res = await fetch('/api/login', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ email: form.get('email'), password: form.get('password') }),
     });
     const data = await res.json();
     if (!res.ok) return setError(errorText[res.status] ?? 'Bir şeyler ters gitti. Birazdan tekrar dener misin?');
-    localStorage.setItem('token', data.token);
-    setToken(data.token);
+    saveToken(data.token);
   }
 
-  const isLogin = mode === 'login';
-  const switchMode = (
-    <button className="duo-btn duo-btn--ghost" onClick={() => setMode(isLogin ? 'register' : 'login')}>
-      {isLogin ? 'Kayıt ol' : 'Giriş yap'}
-    </button>
-  );
+  if (registering && !token) return <Register onToken={saveToken} onClose={() => setRegistering(false)} />;
 
   return (
     <>
@@ -56,7 +56,6 @@ export default function App() {
           <img src="/logo.svg" alt="" />
           minik adımlar
         </div>
-        {!(token && me) && switchMode}
       </header>
 
       {token && me ? (
@@ -70,7 +69,7 @@ export default function App() {
         </main>
       ) : (
         <main className="ma-main">
-          <h1 className="duo-title">{isLogin ? 'Tekrar hoş geldin!' : 'Hadi başlayalım!'}</h1>
+          <h1 className="duo-title">Tekrar hoş geldin!</h1>
           <form onSubmit={submit}>
             <label className="duo-field">
               <span className="sr-only">E-posta</span>
@@ -89,10 +88,10 @@ export default function App() {
                 className={`duo-input${error ? ' duo-input--error' : ''}`}
                 name="password"
                 type="password"
-                placeholder={isLogin ? 'Şifre' : 'Şifre (en az 8 karakter)'}
+                placeholder="Şifre"
                 required
                 minLength={8}
-                autoComplete={isLogin ? 'current-password' : 'new-password'}
+                autoComplete="current-password"
               />
             </label>
             {error && (
@@ -101,11 +100,11 @@ export default function App() {
               </p>
             )}
             <button className="duo-btn duo-btn--primary duo-btn--block" type="submit">
-              {isLogin ? 'Giriş yap' : 'Hesap oluştur'}
+              Giriş yap
             </button>
           </form>
-          <button className="duo-link" onClick={() => setMode(isLogin ? 'register' : 'login')}>
-            {isLogin ? 'Hesabın yok mu? Kayıt ol' : 'Zaten hesabın var mı? Giriş yap'}
+          <button className="duo-link" onClick={() => setRegistering(true)}>
+            Hesabın yok mu? Kayıt ol
           </button>
         </main>
       )}

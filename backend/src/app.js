@@ -2,13 +2,42 @@ import Fastify from 'fastify';
 import jwt from '@fastify/jwt';
 import bcrypt from 'bcryptjs';
 
+const email = { type: 'string', format: 'email', maxLength: 254 };
+const password = { type: 'string', minLength: 8, maxLength: 72 }; // bcrypt ignores bytes past 72
+const name = { type: 'string', minLength: 1, maxLength: 50, pattern: '\\S' };
+const interestIds = { type: 'array', maxItems: 50, uniqueItems: true, items: { type: 'integer', minimum: 1 } };
+
 const credentials = {
+  body: { type: 'object', required: ['email', 'password'], properties: { email, password } },
+};
+
+const registration = {
   body: {
     type: 'object',
-    required: ['email', 'password'],
+    additionalProperties: false,
+    required: ['email', 'password', 'firstName', 'lastName', 'interests', 'materials', 'children'],
     properties: {
-      email: { type: 'string', format: 'email', maxLength: 254 },
-      password: { type: 'string', minLength: 8, maxLength: 72 }, // bcrypt ignores bytes past 72
+      email,
+      password,
+      firstName: name,
+      lastName: name,
+      interests: interestIds,
+      materials: { type: 'array', maxItems: 30, uniqueItems: true, items: { type: 'string', minLength: 1, maxLength: 50 } },
+      children: {
+        type: 'array',
+        maxItems: 10,
+        items: {
+          type: 'object',
+          additionalProperties: false,
+          required: ['birthDate', 'school', 'disability', 'interests'],
+          properties: {
+            birthDate: { type: 'string', format: 'date' },
+            school: { enum: [null, 'anaokulu', 'ilkokul'] },
+            disability: { type: ['string', 'null'], maxLength: 200 },
+            interests: interestIds,
+          },
+        },
+      },
     },
   },
 };
@@ -17,15 +46,46 @@ export function buildApp({ db, jwtSecret, logger = false }) {
   const app = Fastify({ logger });
   app.register(jwt, { secret: jwtSecret });
 
-  app.post('/api/register', { schema: credentials }, async (req, reply) => {
+  app.get('/api/interests', async () => (await db.query('SELECT id, name FROM interests ORDER BY id')).rows);
+
+  app.post('/api/register', { schema: registration }, async (req, reply) => {
+    const { firstName, lastName, interests, materials, children } = req.body;
     const email = req.body.email.toLowerCase();
     const hash = await bcrypt.hash(req.body.password, 10);
-    const { rows } = await db.query(
-      'INSERT INTO users (email, password_hash) VALUES ($1, $2) ON CONFLICT (email) DO NOTHING RETURNING id',
-      [email, hash],
-    );
-    if (!rows.length) return reply.code(409).send({ error: 'Email already registered' });
-    return reply.code(201).send({ token: app.jwt.sign({ id: rows[0].id, email }) });
+    const client = await db.connect();
+    try {
+      await client.query('BEGIN');
+      const { rows } = await client.query(
+        `INSERT INTO users (email, password_hash, first_name, last_name, materials) VALUES ($1, $2, $3, $4, $5)
+         ON CONFLICT (email) DO NOTHING RETURNING id`,
+        [email, hash, firstName.trim(), lastName.trim(), materials],
+      );
+      if (!rows.length) {
+        await client.query('ROLLBACK');
+        return reply.code(409).send({ error: 'Email already registered' });
+      }
+      const userId = rows[0].id;
+      await client.query('INSERT INTO user_interests (user_id, interest_id) SELECT $1, unnest($2::int[])', [userId, interests]);
+      for (const c of children) {
+        const child = await client.query(
+          'INSERT INTO children (user_id, birth_date, school, disability) VALUES ($1, $2, $3, $4) RETURNING id',
+          [userId, c.birthDate, c.school, c.disability?.trim() || null],
+        );
+        await client.query('INSERT INTO child_interests (child_id, interest_id) SELECT $1, unnest($2::int[])', [
+          child.rows[0].id,
+          c.interests,
+        ]);
+      }
+      await client.query('COMMIT');
+      return reply.code(201).send({ token: app.jwt.sign({ id: userId, email }) });
+    } catch (err) {
+      await client.query('ROLLBACK');
+      // 23503 = foreign key violation: an interest id that does not exist
+      if (err.code === '23503') return reply.code(400).send({ error: 'Unknown interest' });
+      throw err;
+    } finally {
+      client.release();
+    }
   });
 
   app.post('/api/login', { schema: credentials }, async (req, reply) => {
