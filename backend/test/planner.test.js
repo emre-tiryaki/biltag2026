@@ -91,6 +91,9 @@ test('draftPlan uses a valid Gemini plan, even inside a code fence', async () =>
   const ask = async () => `\`\`\`json\n${JSON.stringify({ days: geminiPlan })}\n\`\`\``;
   assert.deepEqual(await draftPlan({ ask, input, rules, log }), geminiPlan);
   assert.equal(log.warnings.length, 0);
+  // anything beyond domain, difficulty and reason (e.g. an activity) is dropped
+  const extra = async () => JSON.stringify({ days: geminiPlan.map((d) => ({ ...d, activity: 'Kendi etkinliği', reason: ` ${d.reason} ` })) });
+  assert.deepEqual(await draftPlan({ ask: extra, input, rules, log }), geminiPlan);
 });
 
 test('draftPlan falls back and logs when Gemini fails, times out or breaks the rules', async () => {

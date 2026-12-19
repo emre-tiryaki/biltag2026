@@ -177,7 +177,8 @@ test('activity choice: hard rules, then not done, nearest difficulty, interests;
   assert.equal((await open(owner, id, '2026-12-20')).statusCode, 400, 'future day');
 
   setToday('2026-12-25');
-  assert.equal(await title('2026-12-21'), 'dil-sessiz'); // dil-muzik already done
+  const both = await Promise.all([open(owner, id, '2026-12-21'), open(partner, id, '2026-12-21')]);
+  assert.deepEqual(both.map((r) => r.json().activity.title), ['dil-sessiz', 'dil-sessiz'], 'concurrent opens pin one activity'); // dil-muzik already done
   assert.equal(await title('2026-12-23'), 'dil-hamur'); // only one left not done
   assert.equal(await title('2026-12-25'), 'dil-hamur'); // all done: nearest difficulty (1)
   const gross = await open(owner, id, '2026-12-20');
@@ -244,8 +245,13 @@ test('feedback: only on opened days, and it steers the next plan', { skip }, asy
   prompts.length = 0;
   geminiReply = async () => { throw new Error('down'); };
   const next = (await getPlan(owner, id)).json();
-  assert.ok(prompts[0].includes('kolay'), 'recent feedback goes to Gemini');
+  assert.ok(prompts[0].includes('"date":"2026-12-19"') && prompts[0].includes('"feedback":"kolay"'), 'recent feedback goes to Gemini');
   assert.deepEqual(new Set(next.days.map((d) => d.difficulty)), new Set([2]), 'kolay on difficulty 1 raises it to 2');
+
+  setToday('2027-01-03'); // more than 14 days after the feedback
+  prompts.length = 0;
+  await getPlan(owner, id);
+  assert.ok(!prompts[0].includes('2026-12-19'), 'older feedback is left out');
 });
 
 test('two parents asking at once get one plan; retaking the test keeps it', { skip }, async () => {
