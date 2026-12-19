@@ -26,6 +26,12 @@ erDiagram
     interests {
         SERIAL id PK
         TEXT name UK "İlgi alanı adı"
+        TEXT icon "Emoji ikon"
+    }
+    materials {
+        SERIAL id PK
+        TEXT name UK "Materyal adı"
+        TEXT icon "Emoji ikon"
     }
     user_interests {
         INT user_id PK,FK
@@ -34,9 +40,11 @@ erDiagram
     children {
         SERIAL id PK
         INT user_id FK "Ebeveyn"
+        TEXT name "Çocuğun adı"
+        TEXT gender "kiz / erkek"
         DATE birth_date "Doğum tarihi"
         TEXT school "anaokulu / ilkokul / NULL"
-        TEXT disability "Engel durumu, yoksa NULL"
+        TEXT disability "Engel durumu seçeneği, yoksa NULL"
     }
     child_interests {
         INT child_id PK,FK
@@ -59,7 +67,7 @@ Kayıt bir test (adım adım soru) şeklinde yapılır. Bütün cevaplar tek `PO
 | `password_hash` | `TEXT` | `NOT NULL` | Parolanın bcrypt hash'i (cost 10). Düz parola hiçbir zaman saklanmaz. Parola 8–72 karakter olmalıdır; bcrypt 72 byte sonrasını yok sayar. |
 | `first_name` | `TEXT` | — | Ad. API'de zorunlu, 1–50 karakter, baştaki/sondaki boşluk silinir. Kolon, bu alan eklenmeden önce açılmış hesaplar için `NULL` olabilir. |
 | `last_name` | `TEXT` | — | Soyad. `first_name` ile aynı kurallar. |
-| `materials` | `TEXT[]` | `NOT NULL`, varsayılan `'{}'` | Evde bulunan materyaller (ör. `Oyun hamuru`, `Yapboz`). Seçenek listesi frontend'de sabittir (`frontend/src/Register.tsx`, `MATERIALS`). En fazla 30 öğe, her biri en fazla 50 karakter. Boş olabilir. |
+| `materials` | `TEXT[]` | `NOT NULL`, varsayılan `'{}'` | Evde bulunan materyaller (ör. `Oyun hamuru`, `Yapboz`). Seçenekler `materials` tablosundan gelir; burada adları saklanır. En fazla 30 öğe, her biri en fazla 50 karakter. Boş olabilir. |
 | `created_at` | `TIMESTAMPTZ` | `NOT NULL`, varsayılan `now()` | Hesabın oluşturulduğu zaman (saat dilimi bilgisiyle). |
 
 **İndeksler:**
@@ -75,8 +83,21 @@ Kayıt bir test (adım adım soru) şeklinde yapılır. Bütün cevaplar tek `PO
 |---|---|---|---|
 | `id` | `SERIAL` | `PRIMARY KEY` | İlgi alanının kimliği. Join tablolarında kullanılır. |
 | `name` | `TEXT` | `UNIQUE`, `NOT NULL` | Ekranda görünen ad (ör. `Müzik`). |
+| `icon` | `TEXT` | `NOT NULL`, varsayılan `'⭐'` | Emoji ikon (ör. `🎵`). Kayıt ekranında seçim kartında büyük gösterilir, adı altında yazar. |
 
-Başlangıç verisi `backend/src/server.js` içinde `INSERT ... ON CONFLICT (name) DO NOTHING` ile her açılışta eklenir. Yeni ilgi alanı eklemek için listeye satır eklemek yeterlidir. Var olan satırı silmek, onu seçmiş kullanıcılar yüzünden foreign key hatası verir.
+Başlangıç verisi `backend/src/server.js` içinde `INSERT ... ON CONFLICT (name) DO UPDATE SET icon = EXCLUDED.icon` ile her açılışta eklenir; var olan satırların ikonu da güncellenir. Yeni ilgi alanı eklemek için listeye ad ve ikonla bir satır eklemek yeterlidir. Var olan satırı silmek, onu seçmiş kullanıcılar yüzünden foreign key hatası verir.
+
+### `materials`
+
+**Amaç:** Kayıt testindeki "Evde hangi materyaller var?" adımının seçenekleri. Frontend listeyi `GET /api/materials` ile çeker; her kartta ikon büyük, ad altında gösterilir.
+
+| Kolon | Tip | Kısıtlar | Açıklama |
+|---|---|---|---|
+| `id` | `SERIAL` | `PRIMARY KEY` | Materyalin kimliği. |
+| `name` | `TEXT` | `UNIQUE`, `NOT NULL` | Ekranda görünen ad (ör. `Yapboz`). Seçilen adlar `users.materials` dizisine yazılır. |
+| `icon` | `TEXT` | `NOT NULL` | Emoji ikon (ör. `🧩`). |
+
+Başlangıç verisi `interests` ile aynı şekilde `server.js` içinde eklenir ve ikonlar her açılışta güncellenir. `users.materials` bu tabloya foreign key ile bağlı değildir: bir materyalin adını değiştirmek eski kayıtları güncellemez.
 
 ### `user_interests`
 
@@ -97,15 +118,17 @@ Birincil anahtar `(user_id, interest_id)`: aynı ilgi alanı bir kullanıcıya i
 |---|---|---|---|
 | `id` | `SERIAL` | `PRIMARY KEY` | Çocuğun kimliği. |
 | `user_id` | `INT` | `NOT NULL`, FK `users(id)` `ON DELETE CASCADE` | Ebeveyn. |
+| `name` | `TEXT` | — | Çocuğun adı. API'de zorunlu, 1–50 karakter, baştaki/sondaki boşluk silinir. Kolon, bu alan eklenmeden önce yazılmış satırlar için `NULL` olabilir. |
+| `gender` | `TEXT` | `CHECK (gender IN ('kiz', 'erkek'))` | Cinsiyet. API'de zorunlu. Eski satırlar için `NULL` olabilir. |
 | `birth_date` | `DATE` | `NOT NULL` | Doğum tarihi (`YYYY-MM-DD`, API geçersiz günleri reddeder). |
 | `school` | `TEXT` | `CHECK (school IN ('anaokulu', 'ilkokul'))` | Gittiği okul. Okula gitmiyorsa `NULL`. |
-| `disability` | `TEXT` | — | Engel durumu, serbest metin, en fazla 200 karakter. Yoksa `NULL`. |
+| `disability` | `TEXT` | — | Engel durumu. API yalnızca sabit seçenekleri kabul eder (`backend/src/app.js`, `DISABILITIES`: `İşitme`, `Görme`, `Fiziksel`, `Otizm`, `Dikkat eksikliği`, `Öğrenme güçlüğü`, `Down sendromu`, `Diğer`). Yoksa `NULL`. Bu kural eklenmeden önce yazılmış serbest metinler kolonda kalabilir. |
 
 **İndeksler:**
 
 - `children_user_id_idx` — `user_id` üzerinde, bir kullanıcının çocuklarını bulmak için.
 
-Kullanıcı başına en fazla 10 çocuk API'de sınırlıdır; kayıt ekranında 0–5 arası seçilebilir.
+Her kullanıcının en az 1, en fazla 10 çocuğu olmalıdır (API'de `minItems: 1`, `maxItems: 10`). Kayıt ekranında çocuk sayısı 1–10 arası sayı olarak yazılır.
 
 ### `child_interests`
 
@@ -122,7 +145,8 @@ Birincil anahtar `(child_id, interest_id)`.
 
 | Endpoint | Sorgu | Not |
 |---|---|---|
-| `GET /api/interests` | `SELECT id, name FROM interests ORDER BY id` | Kimlik doğrulama gerektirmez; kayıt ekranı açılırken çağrılır. |
+| `GET /api/interests` | `SELECT id, name, icon FROM interests ORDER BY id` | Kimlik doğrulama gerektirmez; kayıt ekranı açılırken çağrılır. |
+| `GET /api/materials` | `SELECT id, name, icon FROM materials ORDER BY id` | Kimlik doğrulama gerektirmez; kayıt ekranı açılırken çağrılır. |
 | `POST /api/register` | Transaction içinde: `INSERT INTO users ... ON CONFLICT (email) DO NOTHING RETURNING id`, sonra `user_interests`, her çocuk için `children` ve `child_interests` insert'leri | E-posta zaten varsa `409`. Olmayan bir ilgi alanı id'si foreign key hatası verir (`23503`), transaction geri alınır ve API `400` döner. |
 | `POST /api/login` | `SELECT id, password_hash FROM users WHERE email = $1` | Hash `bcrypt.compare` ile doğrulanır. Hatalıysa `401`. |
 | `GET /api/me` | — | Veritabanına gitmez. Bilgiyi JWT'den okur. |
@@ -138,7 +162,7 @@ Birincil anahtar `(child_id, interest_id)`.
   "interests": [1, 4],
   "materials": ["Oyun hamuru", "Yapboz"],
   "children": [
-    { "birthDate": "2020-05-01", "school": "anaokulu", "disability": null, "interests": [2, 5] }
+    { "name": "Can", "gender": "erkek", "birthDate": "2020-05-01", "school": "anaokulu", "disability": null, "interests": [2, 5] }
   ]
 }
 ```
@@ -147,7 +171,7 @@ Birincil anahtar `(child_id, interest_id)`.
 
 Migration aracı yok. Tablolar, backend her açıldığında `backend/src/server.js` içinde `CREATE TABLE IF NOT EXISTS` ile oluşturulur. Bu yüzden:
 
-- Var olan tabloya yeni kolon eklemek `CREATE TABLE` ile olmaz; tablo zaten var olduğu için sorgu hiçbir şey yapmaz. `users` tablosundaki `first_name`, `last_name` ve `materials` bu yüzden `ALTER TABLE ... ADD COLUMN IF NOT EXISTS` ile eklenir.
+- Var olan tabloya yeni kolon eklemek `CREATE TABLE` ile olmaz; tablo zaten var olduğu için sorgu hiçbir şey yapmaz. `users.first_name`, `users.last_name`, `users.materials`, `interests.icon`, `children.name` ve `children.gender` bu yüzden `ALTER TABLE ... ADD COLUMN IF NOT EXISTS` ile eklenir.
 - `server.js` içindeki nota göre tablolar çoğaldığında bir migration aracına geçilecek.
 
 ## Veritabanına bağlanma

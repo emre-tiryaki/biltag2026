@@ -20,10 +20,21 @@ CREATE TABLE IF NOT EXISTS interests (
   id SERIAL PRIMARY KEY,
   name TEXT UNIQUE NOT NULL
 );
-INSERT INTO interests (name) VALUES
-  ('Müzik'), ('Resim'), ('Spor'), ('Doğa'), ('Hayvanlar'), ('Kitaplar'),
-  ('Bilim'), ('Oyunlar'), ('Dans'), ('Yemek'), ('Yapboz'), ('Teknoloji')
-ON CONFLICT (name) DO NOTHING;
+ALTER TABLE interests ADD COLUMN IF NOT EXISTS icon TEXT NOT NULL DEFAULT '⭐';
+INSERT INTO interests (name, icon) VALUES
+  ('Müzik', '🎵'), ('Resim', '🎨'), ('Spor', '⚽'), ('Doğa', '🌳'), ('Hayvanlar', '🐶'), ('Kitaplar', '📚'),
+  ('Bilim', '🔬'), ('Oyunlar', '🎲'), ('Dans', '💃'), ('Yemek', '🍳'), ('Yapboz', '🧩'), ('Teknoloji', '💻')
+ON CONFLICT (name) DO UPDATE SET icon = EXCLUDED.icon;
+
+CREATE TABLE IF NOT EXISTS materials (
+  id SERIAL PRIMARY KEY,
+  name TEXT UNIQUE NOT NULL,
+  icon TEXT NOT NULL
+);
+INSERT INTO materials (name, icon) VALUES
+  ('Boya kalemleri', '🖍️'), ('Oyun hamuru', '🟣'), ('Lego / bloklar', '🧱'), ('Yapboz', '🧩'), ('Kitaplar', '📚'),
+  ('Müzik aleti', '🎸'), ('Top', '⚽'), ('Makas ve yapıştırıcı', '✂️'), ('Renkli kağıt', '📄'), ('Tablet', '📱')
+ON CONFLICT (name) DO UPDATE SET icon = EXCLUDED.icon;
 
 CREATE TABLE IF NOT EXISTS user_interests (
   user_id INT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -38,6 +49,9 @@ CREATE TABLE IF NOT EXISTS children (
   school TEXT CHECK (school IN ('anaokulu', 'ilkokul')),
   disability TEXT
 );
+-- nullable so rows created before these fields still fit; the API requires them
+ALTER TABLE children ADD COLUMN IF NOT EXISTS name TEXT;
+ALTER TABLE children ADD COLUMN IF NOT EXISTS gender TEXT CHECK (gender IN ('kiz', 'erkek'));
 CREATE INDEX IF NOT EXISTS children_user_id_idx ON children (user_id);
 
 CREATE TABLE IF NOT EXISTS child_interests (

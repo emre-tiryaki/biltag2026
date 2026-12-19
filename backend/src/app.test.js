@@ -5,7 +5,7 @@ import { buildApp } from './app.js';
 // In-memory stand-in for the queries the app runs.
 function fakeDb() {
   const t = { users: [], userInterests: [], children: [], childInterests: [] };
-  const interests = [{ id: 1, name: 'Müzik' }, { id: 2, name: 'Resim' }];
+  const interests = [{ id: 1, name: 'Müzik', icon: '🎵' }, { id: 2, name: 'Resim', icon: '🎨' }];
   const fkCheck = (ids) => {
     if (ids.some((id) => !interests.find((i) => i.id === id))) throw Object.assign(new Error('fk'), { code: '23503' });
   };
@@ -15,7 +15,8 @@ function fakeDb() {
     async query(sql, params = []) {
       if (sql === 'BEGIN') snapshot = structuredClone(t);
       else if (sql === 'ROLLBACK') Object.assign(t, snapshot);
-      else if (sql.startsWith('SELECT id, name FROM interests')) return { rows: interests };
+      else if (sql.startsWith('SELECT id, name, icon FROM interests')) return { rows: interests };
+      else if (sql.startsWith('SELECT id, name, icon FROM materials')) return { rows: [{ id: 1, name: 'Top', icon: '⚽' }] };
       else if (sql.includes('INSERT INTO users')) {
         const [email, password_hash, first_name, last_name, materials] = params;
         if (t.users.find((u) => u.email === email)) return { rows: [] };
@@ -26,9 +27,9 @@ function fakeDb() {
         fkCheck(params[1]);
         t.userInterests.push(...params[1].map((interest_id) => ({ user_id: params[0], interest_id })));
       } else if (sql.startsWith('INSERT INTO children')) {
-        const [user_id, birth_date, school, disability] = params;
+        const [user_id, name, gender, birth_date, school, disability] = params;
         const id = t.children.length + 1;
-        t.children.push({ id, user_id, birth_date, school, disability });
+        t.children.push({ id, user_id, name, gender, birth_date, school, disability });
         return { rows: [{ id }] };
       } else if (sql.startsWith('INSERT INTO child_interests')) {
         fkCheck(params[1]);
@@ -53,8 +54,8 @@ const signup = {
   interests: [1],
   materials: ['Oyun hamuru'],
   children: [
-    { birthDate: '2020-05-01', school: 'anaokulu', disability: null, interests: [1, 2] },
-    { birthDate: '2017-09-10', school: null, disability: ' İşitme ', interests: [] },
+    { name: ' Can ', gender: 'erkek', birthDate: '2020-05-01', school: 'anaokulu', disability: null, interests: [1, 2] },
+    { name: 'Ela', gender: 'kiz', birthDate: '2017-09-10', school: null, disability: 'İşitme', interests: [] },
   ],
 };
 
@@ -68,6 +69,8 @@ test('register, login, me', async () => {
   assert.equal(db.tables.users[0].first_name, 'Ayşe');
   assert.equal(db.tables.children.length, 2);
   assert.equal(db.tables.children[1].disability, 'İşitme');
+  assert.equal(db.tables.children[0].name, 'Can');
+  assert.equal(db.tables.children[1].gender, 'kiz');
   assert.equal(db.tables.childInterests.length, 2);
 
   const dup = await app.inject({ method: 'POST', url: '/api/register', payload: { ...signup, email: 'a@b.com' } });
@@ -96,6 +99,10 @@ test('register rejects bad onboarding data and rolls back', async () => {
   assert.equal((await post({ ...signup, firstName: '   ' })).statusCode, 400);
   assert.equal((await post({ ...signup, children: [{ ...signup.children[0], school: 'lise' }] })).statusCode, 400);
   assert.equal((await post({ ...signup, children: [{ ...signup.children[0], birthDate: '2020-02-30' }] })).statusCode, 400);
+  assert.equal((await post({ ...signup, children: [{ ...signup.children[0], disability: 'serbest metin' }] })).statusCode, 400);
+  assert.equal((await post({ ...signup, children: [] })).statusCode, 400);
+  assert.equal((await post({ ...signup, children: [{ ...signup.children[0], name: ' ' }] })).statusCode, 400);
+  assert.equal((await post({ ...signup, children: [{ ...signup.children[0], gender: 'x' }] })).statusCode, 400);
 
   const unknown = await post({ ...signup, children: [{ ...signup.children[0], interests: [99] }] });
   assert.equal(unknown.statusCode, 400);
@@ -106,5 +113,11 @@ test('register rejects bad onboarding data and rolls back', async () => {
 test('interests list', async () => {
   const app = buildApp({ db: fakeDb(), jwtSecret: 'test-secret' });
   const res = await app.inject({ url: '/api/interests' });
-  assert.deepEqual(res.json(), [{ id: 1, name: 'Müzik' }, { id: 2, name: 'Resim' }]);
+  assert.deepEqual(res.json(), [{ id: 1, name: 'Müzik', icon: '🎵' }, { id: 2, name: 'Resim', icon: '🎨' }]);
+});
+
+test('materials list', async () => {
+  const app = buildApp({ db: fakeDb(), jwtSecret: 'test-secret' });
+  const res = await app.inject({ url: '/api/materials' });
+  assert.deepEqual(res.json(), [{ id: 1, name: 'Top', icon: '⚽' }]);
 });
