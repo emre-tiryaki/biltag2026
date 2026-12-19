@@ -1,0 +1,24 @@
+import { authenticate, familyIdOf } from '../../shared/auth.js';
+import { currentPlan, feedbackUpdate, openDay } from './schemas.js';
+import * as service from './service.js';
+
+// Weekly development plan of one child. Family data: never cached.
+export default async function plansRoutes(app) {
+  app.addHook('onRequest', authenticate);
+  app.addHook('onRequest', async (req, reply) => {
+    reply.header('Cache-Control', 'no-store');
+  });
+  const scope = (req) => ({ db: app.db, childId: req.params.id, familyId: familyIdOf(req.user), today: app.today() });
+
+  app.post('/children/:id/weekly-plan', { schema: currentPlan }, async (req) => service.currentPlan({
+    ...scope(req), ask: app.gemini, log: req.log,
+  }));
+
+  app.post('/children/:id/weekly-plan/days/:date/activity', { schema: openDay }, async (req) => service.openDay({
+    ...scope(req), date: req.params.date,
+  }));
+
+  app.put('/children/:id/weekly-plan/days/:date/feedback', { schema: feedbackUpdate }, async (req) => service.saveFeedback({
+    ...scope(req), date: req.params.date, feedback: req.body.feedback,
+  }));
+}
