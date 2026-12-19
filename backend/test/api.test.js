@@ -114,10 +114,14 @@ test('register rejects bad onboarding data and rolls back', async () => {
   assert.equal((await post({ ...signup, children: [{ ...signup.children[0], name: ' ' }] })).statusCode, 400);
   assert.equal((await post({ ...signup, children: [{ ...signup.children[0], gender: 'x' }] })).statusCode, 400);
 
-  const unknown = await post({ ...signup, children: [{ ...signup.children[0], interests: [99] }] });
+  const unknown = await post({
+    ...signup,
+    children: [signup.children[0], { ...signup.children[1], interests: [99] }],
+  });
   assert.equal(unknown.statusCode, 400);
   assert.equal(db.tables.users.length, 0);
   assert.equal(db.tables.children.length, 0);
+  assert.equal(db.tables.childInterests.length, 0);
 });
 
 const baba = { email: 'Baba@b.com', password: 'password456', firstName: ' Mehmet ', lastName: 'Yılmaz', birthDate: '1988-07-01', interests: [2] };
