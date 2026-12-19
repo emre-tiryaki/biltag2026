@@ -1,0 +1,64 @@
+import { withTransaction } from '../../db/transaction.js';
+import { addDays, ageOn } from '../../shared/dates.js';
+import { AppError, badRequest, conflict, notFound } from '../../shared/errors.js';
+import * as children from '../children/repository.js';
+import { DEVELOPMENT_GOALS } from '../development/domain.js';
+import { draftPlan } from './planner.js';
+import * as plans from './repository.js';
+
+const FEEDBACK_WINDOW_DAYS = 14;
+const noSuitableActivity = () => new AppError(422, 'No suitable activities for this child');
+
+async function childInFamily(db, childId, familyId) {
+  const child = (await children.listByFamily(db, familyId)).find((c) => c.id === childId);
+  if (!child) throw notFound('Child not found');
+  return child;
+}
+
+// Returns the plan covering today, creating it when there is none.
+export async function currentPlan({ db, childId, familyId, today, ask, log }) {
+  const child = await childInFamily(db, childId, familyId);
+  const existing = await plans.findPlanCovering(db, childId, today);
+  if (existing) return existing;
+
+  const age = ageOn(child.birthDate, today);
+  const suitable = await plans.suitableDomains(db, childId, age);
+  if (!suitable.length) throw noSuitableActivity();
+  const rules = {
+    allowed: DEVELOPMENT_GOALS.filter((goal) => suitable.includes(goal)),
+    targets: DEVELOPMENT_GOALS.filter((goal) => suitable.includes(goal) && child.developmentGoals.includes(goal)),
+  };
+  const feedback = await plans.recentFeedback(db, childId, addDays(today, -FEEDBACK_WINDOW_DAYS));
+  // Gemini runs outside the transaction so no pooled connection waits on it
+  const days = await draftPlan({ ask, input: { age, feedback }, rules, log });
+  // a concurrent request for the same child may have inserted first; both then return that plan
+  await withTransaction(db, (tx) => plans.insertPlan(tx, { childId, startDate: today, days }));
+  return plans.findPlanCovering(db, childId, today);
+}
+
+// Pins an activity to a past or present day on first open and returns the day.
+export async function openDay({ db, childId, familyId, today, date }) {
+  const child = await childInFamily(db, childId, familyId);
+  if (date > today) throw badRequest('Future days cannot be opened');
+  const day = await plans.findDay(db, childId, date);
+  if (!day) throw notFound('No plan for this day');
+  if (day.activity) return dayView(day);
+
+  const activityId = await plans.pickActivity(db, {
+    childId, age: ageOn(child.birthDate, today), domain: day.domain, difficulty: day.difficulty,
+  });
+  if (!activityId) throw noSuitableActivity();
+  await plans.pinActivity(db, { planId: day.planId, date, activityId });
+  return dayView(await plans.findDay(db, childId, date));
+}
+
+export async function saveFeedback({ db, childId, familyId, date, feedback }) {
+  await childInFamily(db, childId, familyId);
+  if (!(await plans.setFeedback(db, { childId, date, feedback }))) {
+    if (!(await plans.findDay(db, childId, date))) throw notFound('No plan for this day');
+    throw conflict('Open the activity before giving feedback');
+  }
+  return dayView(await plans.findDay(db, childId, date));
+}
+
+const dayView = ({ planId, ...day }) => day;

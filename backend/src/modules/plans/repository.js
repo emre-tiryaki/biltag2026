@@ -1,0 +1,122 @@
+// `q` is the pool or a transaction client: anything with query(sql, params).
+
+// Activities child $1 aged $2 may do. Never relaxed: the age fits, every material is at the
+// family's home (on the owner row), and a disability needs an explicit suitability row.
+const SUITABLE = `
+  FROM activities a
+  JOIN children c ON c.id = $1
+  JOIN users u ON u.id = c.user_id
+  LEFT JOIN activity_disabilities ad ON ad.activity_id = a.id AND ad.disability = c.disability
+  WHERE $2::int BETWEEN a.min_age AND a.max_age
+    AND a.materials <@ u.materials
+    AND (c.disability IS NULL OR ad.activity_id IS NOT NULL)`;
+
+const DAY_COLUMNS = `
+  d.plan_id, d.date::text AS date, d.domain, d.difficulty, d.reason, d.feedback,
+  a.id AS activity_id, a.title, a.instructions, a.materials, a.difficulty AS activity_difficulty, ad.adaptation_note
+  FROM plan_days d
+  JOIN weekly_plans p ON p.id = d.plan_id
+  JOIN children c ON c.id = p.child_id
+  LEFT JOIN activities a ON a.id = d.activity_id
+  LEFT JOIN activity_disabilities ad ON ad.activity_id = a.id AND ad.disability = c.disability`;
+
+const toDay = (row) => ({
+  date: row.date,
+  domain: row.domain,
+  difficulty: row.difficulty,
+  reason: row.reason,
+  feedback: row.feedback,
+  activity: row.activity_id && {
+    id: row.activity_id,
+    title: row.title,
+    instructions: row.instructions,
+    materials: row.materials,
+    difficulty: row.activity_difficulty,
+    adaptationNote: row.adaptation_note,
+  },
+});
+
+export async function suitableDomains(q, childId, age) {
+  const { rows } = await q.query(`SELECT DISTINCT a.domain ${SUITABLE}`, [childId, age]);
+  return rows.map((row) => row.domain);
+}
+
+// Best suitable activity for the day: not done by this child before, then nearest difficulty,
+// then most shared interests. Returns its id, or undefined when none is suitable.
+export async function pickActivity(q, { childId, age, domain, difficulty }) {
+  const { rows } = await q.query(
+    `SELECT a.id ${SUITABLE} AND a.domain = $3
+     ORDER BY
+       EXISTS (SELECT 1 FROM plan_days pd JOIN weekly_plans wp ON wp.id = pd.plan_id
+               WHERE wp.child_id = c.id AND pd.activity_id = a.id),
+       abs(a.difficulty - $4::int),
+       (SELECT count(*) FROM child_interests ci JOIN interests i ON i.id = ci.interest_id
+        WHERE ci.child_id = c.id AND i.name = ANY(a.interests)) DESC,
+       a.id
+     LIMIT 1`,
+    [childId, age, domain, difficulty],
+  );
+  return rows[0]?.id;
+}
+
+// Plans never overlap, so at most one covers a date.
+export async function findPlanCovering(q, childId, date) {
+  const { rows: [plan] } = await q.query(
+    `SELECT id, start_date::text AS start_date FROM weekly_plans
+     WHERE child_id = $1 AND start_date <= $2::date AND start_date > $2::date - 7`,
+    [childId, date],
+  );
+  if (!plan) return undefined;
+  const { rows } = await q.query(`SELECT ${DAY_COLUMNS} WHERE d.plan_id = $1 ORDER BY d.date`, [plan.id]);
+  return { id: plan.id, startDate: plan.start_date, days: rows.map(toDay) };
+}
+
+// Inserts the plan and its days unless one already starts that day (a concurrent request won).
+export async function insertPlan(q, { childId, startDate, days }) {
+  const { rows } = await q.query(
+    'INSERT INTO weekly_plans (child_id, start_date) VALUES ($1, $2) ON CONFLICT (child_id, start_date) DO NOTHING RETURNING id',
+    [childId, startDate],
+  );
+  if (!rows[0]) return;
+  await q.query(
+    `INSERT INTO plan_days (plan_id, date, domain, difficulty, reason)
+     SELECT $1, $2::date + (t.i - 1)::int, t.domain, t.difficulty, t.reason
+     FROM unnest($3::text[], $4::int[], $5::text[]) WITH ORDINALITY AS t(domain, difficulty, reason, i)`,
+    [rows[0].id, startDate, days.map((d) => d.domain), days.map((d) => d.difficulty), days.map((d) => d.reason)],
+  );
+}
+
+export async function findDay(q, childId, date) {
+  const { rows } = await q.query(`SELECT ${DAY_COLUMNS} WHERE p.child_id = $1 AND d.date = $2`, [childId, date]);
+  return rows[0] && { planId: rows[0].plan_id, ...toDay(rows[0]) };
+}
+
+// Pins only an unopened day, so a concurrent open keeps the first choice.
+export async function pinActivity(q, { planId, date, activityId }) {
+  await q.query(
+    'UPDATE plan_days SET activity_id = $3 WHERE plan_id = $1 AND date = $2 AND activity_id IS NULL',
+    [planId, date, activityId],
+  );
+}
+
+// Returns whether an opened day was updated.
+export async function setFeedback(q, { childId, date, feedback }) {
+  const { rowCount } = await q.query(
+    `UPDATE plan_days d SET feedback = $3 FROM weekly_plans p
+     WHERE p.id = d.plan_id AND p.child_id = $1 AND d.date = $2 AND d.activity_id IS NOT NULL`,
+    [childId, date, feedback],
+  );
+  return rowCount > 0;
+}
+
+// Feedback on days from `since` on, oldest first; what Gemini and the fallback may use.
+export async function recentFeedback(q, childId, since) {
+  const { rows } = await q.query(
+    `SELECT d.date::text AS date, d.domain, d.difficulty, d.feedback
+     FROM plan_days d JOIN weekly_plans p ON p.id = d.plan_id
+     WHERE p.child_id = $1 AND d.feedback IS NOT NULL AND d.date >= $2
+     ORDER BY d.date`,
+    [childId, since],
+  );
+  return rows;
+}

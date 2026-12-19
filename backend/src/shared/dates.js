@@ -9,3 +9,5 @@ export function ageOn(birthDate, date) {
   return Number(date.slice(0, 4)) - Number(birthDate.slice(0, 4))
     - Number(date.slice(5) < birthDate.slice(5));
 }
+
+export const addDays = (date, n) => new Date(Date.parse(date) + n * 864e5).toISOString().slice(0, 10);

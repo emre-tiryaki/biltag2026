@@ -3,8 +3,8 @@
 Fastify 5 + PostgreSQL (`pg`). Node 22, ES modules, derleme adımı yok.
 
 ```sh
-npm test    # node:test, veritabanı gerektirmez
-npm start   # DATABASE_URL ve JWT_SECRET zorunlu, BACKEND_PORT isteğe bağlı (3000)
+npm test    # node:test, veritabanı gerektirmez; PostgreSQL testleri TEST_DATABASE_URL yoksa atlanır
+npm start   # DATABASE_URL ve JWT_SECRET zorunlu, BACKEND_PORT ve GEMINI_API_KEY isteğe bağlı
 ```
 
 ## Klasör yapısı
@@ -24,6 +24,7 @@ src/
     schemas.js           ortak JSON Schema parçaları (email, password, name, date, ...)
     dates.js             'YYYY-MM-DD' tarih yardımcıları
     family-rules.js      yaş kuralları, implausibleDates
+    gemini.js            generateText(prompt): Gemini istemcisi
   modules/<özellik>/
     routes.js            HTTP: şema, auth, status kodu, header. İş kuralı yok.
     schemas.js           o modülün istek şemaları
@@ -31,10 +32,11 @@ src/
     repository.js        yalnızca SQL. Satırı camelCase nesneye çevirir.
 test/
   api.test.js            uçtan uca route testleri (app.inject + support/fake-db.js)
+  plans.pg.test.js       haftalık plan route testleri, gerçek PostgreSQL üzerinde
   *.test.js              birim testleri
 ```
 
-Modüller: `auth` (kayıt, giriş, me), `catalog` (ilgi alanları, materyaller), `children` (çocuk profilleri, test tekrarı), `development` (gelişim testi ve hedef önerileri).
+Modüller: `auth` (kayıt, giriş, me), `catalog` (ilgi alanları, materyaller), `children` (çocuk profilleri, test tekrarı), `development` (gelişim testi ve hedef önerileri), `plans` (haftalık gelişim planı, etkinlik seçimi, geri bildirim).
 
 ## Katman kuralları
 
@@ -43,7 +45,7 @@ Modüller: `auth` (kayıt, giriş, me), `catalog` (ilgi alanları, materyaller),
 - Transaction gereken işlem service içinde `withTransaction` ile yapılır; içinde fırlatılan her hata rollback eder.
 - Beklenen hatalar için `throw conflict('...')` vb. Hata işleyici bunu `{ error: message }` gövdesine çevirir. Doğrulama ve beklenmeyen hatalar Fastify'ın varsayılan biçiminde döner.
 - Basit okuma (ör. `catalog`) için boş bir service yazma; route doğrudan repository'yi çağırır.
-- `app.db` (pool) ve `app.today()` (İstanbul günü, testte `now` ile sabitlenir) tüm modüllerde kullanılabilir.
+- `app.db` (pool), `app.today()` (İstanbul günü, testte `now` ile sabitlenir) ve `app.gemini` (`generateText`, testte `gemini` ile değiştirilir) tüm modüllerde kullanılabilir. Testler gerçek Gemini çağrısı yapmaz.
 
 ## Yeni özellik ekleme
 
@@ -64,3 +66,15 @@ Modüller: `auth` (kayıt, giriş, me), `catalog` (ilgi alanları, materyaller),
 3. `src/app.js` içindeki `MODULES` listesine ekle. Route'lar `/api` önekiyle açılır.
 4. `test/api.test.js` içine route testi ekle; yeni SQL'i `test/support/fake-db.js` taklit etmeli.
 5. `docs/database.md` dosyasını güncelle.
+
+## Haftalık plan (`plans`)
+
+- `planner.js` saf kurallardır: Gemini prompt'u, plan doğrulaması (`planProblem`) ve yapay zekasız yedek plan (`fallbackPlan`). `draftPlan` Gemini yanıtını 10 saniye bekler ve doğrular. Hata, zaman aşımı veya geçersiz yanıtta uyarı loglar ve yedek planı döner.
+- Gemini'ye yalnızca yaş, uygun etkinliği olan alanlar, bu alanlardaki seçili hedefler ve son 14 günün geri bildirimleri gider. Ad, doğum tarihi ve engel durumu gönderilmez.
+- Etkinlik uygunluğu (yaş, evdeki malzemeler, engel durumu) `repository.js` içindeki `SUITABLE` SQL parçasındadır. Plan alanları da etkinlik seçimi de bu parçayı kullanır.
+- Bu modülün SQL'i `fake-db.js` ile taklit edilmez. Kurallar gerçek veritabanında `test/plans.pg.test.js` ile doğrulanır. Test her çalıştırmada kendi şemasını açar ve sonra siler:
+
+  ```sh
+  docker run -d --rm --name plans-test -e POSTGRES_PASSWORD=test -p 127.0.0.1:55432:5432 postgres:17-alpine
+  TEST_DATABASE_URL=postgres://postgres:test@localhost:55432/postgres npm test
+  ```

@@ -13,6 +13,14 @@ Frontend: http://localhost:5173 — Backend: http://localhost:3000
 
 Endpoint'ler: `GET /api/interests` (seçilebilir ilgi alanları), `POST /api/register` (kayıt testi cevaplarını alır, gövde için `docs/database.md`), `POST /api/login` (`{ email, password }` alır), ikisi de `{ token }` döner; `GET /api/me` (`Authorization: Bearer <token>`).
 
+Haftalık gelişim planı (oturum gerektirir, ayrıntılar `docs/database.md`):
+
+- `POST /api/children/:id/weekly-plan`: Bugünü kapsayan 7 günlük planı döner. Yoksa oluşturur.
+- `POST /api/children/:id/weekly-plan/days/:date/activity`: O günü açar. Etkinlik ilk açılışta seçilir ve güne sabitlenir.
+- `PUT /api/children/:id/weekly-plan/days/:date/feedback`: `{ "feedback": "kolay" | "uygun" | "zor" }` alır.
+
+Plan kararlarını Gemini verir; `GEMINI_API_KEY` boşsa ya da Gemini hata verirse plan yapay zekasız oluşturulur.
+
 > Aşağıdaki kurallar yığından bağımsızdır ve her katkıda geçerlidir.
 
 ## Branch ve commit kuralları
