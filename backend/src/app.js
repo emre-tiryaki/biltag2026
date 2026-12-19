@@ -98,22 +98,24 @@ export function buildApp({ db, jwtSecret, logger = false }) {
     if (implausible) return reply.code(400).send({ error: implausible });
     const known = await db.query('SELECT count(*)::int AS n FROM materials WHERE name = ANY($1)', [materials]);
     if (known.rows[0].n !== materials.length) return reply.code(400).send({ error: 'Unknown material' });
+    // hash before taking a pool connection: bcrypt is slow
+    const [hash, partnerHash] = await Promise.all([req.body.password, partner?.password].map((pw) => pw && bcrypt.hash(pw, 10)));
     const client = await db.connect();
     // returns the new user's id, or undefined when the email is taken
-    const addParent = async (p, parentRole, homeMaterials, familyId) => {
+    const addParent = async (p, passwordHash, parentRole, homeMaterials, familyId) => {
       const { rows } = await client.query(
         `INSERT INTO users (email, password_hash, first_name, last_name, birth_date, role, materials, family_id)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8) ON CONFLICT (email) DO NOTHING RETURNING id`,
-        [p.email.toLowerCase(), await bcrypt.hash(p.password, 10), p.firstName.trim(), p.lastName.trim(), p.birthDate, parentRole, homeMaterials, familyId],
+        [p.email.toLowerCase(), passwordHash, p.firstName.trim(), p.lastName.trim(), p.birthDate, parentRole, homeMaterials, familyId],
       );
       if (rows.length) await client.query('INSERT INTO user_interests (user_id, interest_id) SELECT $1, unnest($2::int[])', [rows[0].id, p.interests]);
       return rows[0]?.id;
     };
     try {
       await client.query('BEGIN');
-      const userId = await addParent(req.body, role, materials, null);
+      const userId = await addParent(req.body, hash, role, materials, null);
       // home materials live on the owner row only; shortcut: partner always gets the other role, add partner.role if same-role parents must be supported
-      if (!userId || (partner && !(await addParent(partner, role === 'anne' ? 'baba' : 'anne', [], userId)))) {
+      if (!userId || (partner && !(await addParent(partner, partnerHash, role === 'anne' ? 'baba' : 'anne', [], userId)))) {
         await client.query('ROLLBACK');
         return reply.code(409).send({ error: 'Email already registered' });
       }
