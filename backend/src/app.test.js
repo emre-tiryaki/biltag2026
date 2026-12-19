@@ -201,7 +201,7 @@ test('register rejects nonsense input', async () => {
   assert.equal(db.tables.users.length, 0);
 
   // names with Turkish letters, apostrophes, hyphens and dots are fine
-  assert.equal((await post({ firstName: "Ömer Çağrı", lastName: "O'Neil-Şahin", partner: { ...partner, firstName: 'M.' } })).statusCode, 201);
+  assert.equal((await post({ firstName: "Ömer Çağrı", lastName: "O'Neil-Şahin", partner: { ...partner, firstName: 'M.', lastName: 'S\u0327en' } })).statusCode, 201);
 });
 
 test('implausibleDates edges', () => {

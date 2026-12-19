@@ -5,7 +5,7 @@ import { badName, childDateError, okName, parentDateError } from './validation.t
 const today = '2026-06-15';
 
 test('names: letters only, Turkish letters, apostrophes and hyphens ok', () => {
-  for (const n of ['Ayşe', ' Ömer Çağrı ', "O'Neil-Şahin", 'M.']) assert.equal(okName(n), true, n);
+  for (const n of ['Ayşe', ' Ömer Çağrı ', "O'Neil-Şahin", 'M.', 'S\u0327ule']) assert.equal(okName(n), true, n);
   for (const n of ['123', '!!!', 'Ali3', '-Ali', '<b>', '😀', ' ']) assert.equal(okName(n), false, n);
   assert.equal(badName(''), false);
   assert.equal(badName('42'), true);

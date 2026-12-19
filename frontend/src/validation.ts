@@ -4,7 +4,8 @@ export const MAX_PARENT_AGE = 100;
 export const MAX_CHILD_AGE = 18;
 export const MIN_PARENT_GAP = 12;
 
-const NAME = /^\s*\p{L}[\p{L}\s'.-]*$/u;
+// \p{M}: combining marks, e.g. a pasted NFD "Ş" (S + U+0327)
+const NAME = /^\s*\p{L}[\p{L}\p{M}\s'.-]*$/u;
 // empty is not an error to show: the step just stays invalid
 export const badName = (s: string) => s !== '' && !NAME.test(s);
 export const okName = (s: string) => NAME.test(s);
