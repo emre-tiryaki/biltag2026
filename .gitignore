@@ -1,0 +1,81 @@
+# ===== AI tools & assistants =====
+# Claude / Claude Code
+.claude/
+CLAUDE.md
+CLAUDE.local.md
+.mcp.json
+# Cursor
+.cursor/
+.cursorrules
+.cursorignore
+.cursorindexingignore
+# GitHub Copilot
+.github/copilot-instructions.md
+.copilot/
+# OpenAI Codex / generic agents
+.codex/
+AGENTS.md
+AGENTS.local.md
+# Gemini
+.gemini/
+GEMINI.md
+# Windsurf / Codeium
+.windsurf/
+.windsurfrules
+.codeium/
+# Aider
+.aider*
+# Continue
+.continue/
+# Cline / Roo / Kilo
+.cline/
+.clinerules
+.roo/
+.roomodes
+.kilocode/
+# Amazon Q / Kiro
+.amazonq/
+.kiro/
+# Tabnine
+.tabnine/
+# Serena, graphify and other agent caches
+.serena/
+graphify-out/
+.specstory/
+.ai/
+.llm/
+
+# ===== Secrets =====
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# ===== OS =====
+.DS_Store
+Thumbs.db
+
+# ===== Editors =====
+.vscode/
+.idea/
+*.swp
+*~
+
+# ===== Logs & temp =====
+*.log
+tmp/
+.cache/
+coverage/
+
+# ===== Common build outputs (stack not decided yet) =====
+node_modules/
+dist/
+build/
+out/
+target/
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
