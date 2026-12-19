@@ -1,25 +1,20 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useState } from 'react';
+import AppHeader from './AppHeader';
 import { assessmentSteps, type AssessmentDraft } from './DevelopmentAssessment';
 import QuizShell from './quiz/QuizShell';
 import { useQuiz } from './quiz/useQuiz';
 import WeeklyPlan from './WeeklyPlan';
+import Profile, { type ChildSummary } from './Profile';
 
-type ChildProfile = {
-  id: number;
-  name: string | null;
-  age: number;
-  assessmentCompleted: boolean;
-  developmentGoals: string[];
-};
+const childName = (child: ChildSummary) => child.name ?? 'Çocuğunuz';
 
-const childName = (child: ChildProfile) => child.name ?? 'Çocuğunuz';
-
-export default function Dashboard({ token, email, onLogout, header }: {
-  token: string; email: string; onLogout: () => void; header: ReactNode;
+export default function Dashboard({ token, email, onLogout }: {
+  token: string; email: string; onLogout: () => void;
 }) {
-  const [children, setChildren] = useState<ChildProfile[]>();
-  const [activeChild, setActiveChild] = useState<ChildProfile>();
-  const [planChild, setPlanChild] = useState<ChildProfile>();
+  const [children, setChildren] = useState<ChildSummary[]>();
+  const [activeChild, setActiveChild] = useState<ChildSummary>();
+  const [planChild, setPlanChild] = useState<ChildSummary>();
+  const [profileOpen, setProfileOpen] = useState(false);
   const [loadError, setLoadError] = useState(false);
   const [attempt, setAttempt] = useState(0);
 
@@ -37,20 +32,37 @@ export default function Dashboard({ token, email, onLogout, header }: {
     return () => controller.abort();
   }, [token, attempt]);
 
+  function updateChild(saved: ChildSummary) {
+    setChildren((profiles) => profiles?.map((child) => child.id === saved.id ? saved : child));
+  }
+
+  if (profileOpen) return (
+    <Profile token={token} onChildSaved={updateChild} onClose={() => {
+      setProfileOpen(false);
+      setLoadError(false);
+      setAttempt((value) => value + 1);
+    }} />
+  );
+
   if (planChild) return (
     <WeeklyPlan token={token} childId={planChild.id} name={childName(planChild)} onClose={() => setPlanChild(undefined)} />
   );
 
   if (activeChild) return (
     <Retake token={token} child={activeChild} onClose={() => setActiveChild(undefined)} onSaved={(saved) => {
-      setChildren((profiles) => profiles?.map((child) => child.id === saved.id ? saved : child));
+      updateChild(saved);
       setActiveChild(undefined);
     }} />
   );
 
   return (
     <>
-      {header}
+      <AppHeader action={
+        <button type="button" className="duo-btn duo-btn--ghost ma-header__action ma-profile-nav" onClick={() => setProfileOpen(true)}>
+          <span aria-hidden="true">👤</span>
+          Profil
+        </button>
+      } />
       <main className="ma-main">
         <img className="ma-hero" src="/logo.svg" alt="" />
         <h1 className="duo-title">Hoş geldin!</h1>
@@ -102,7 +114,7 @@ export default function Dashboard({ token, email, onLogout, header }: {
 }
 
 function Retake({ token, child, onClose, onSaved }: {
-  token: string; child: ChildProfile; onClose: () => void; onSaved: (child: ChildProfile) => void;
+  token: string; child: ChildSummary; onClose: () => void; onSaved: (child: ChildSummary) => void;
 }) {
   const [draft, setDraft] = useState<AssessmentDraft>({ answers: [], goals: [] });
   const quiz = useQuiz(assessmentSteps(childName(child), draft, setDraft), async () => {

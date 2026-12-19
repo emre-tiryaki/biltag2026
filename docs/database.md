@@ -92,6 +92,8 @@ erDiagram
 
 Kayıt bir test (adım adım soru) şeklinde yapılır. Bütün cevaplar tek `POST /api/register` isteğiyle gelir ve tek transaction içinde yazılır. Bir adım hata verirse hiçbir satır kalmaz.
 
+Profil güncellemeleri mevcut `users`, `children`, `user_interests` ve `child_interests` tablolarını kullanır. Yaş farkı kurallarını eşzamanlı düzenlemelerde korumak için her güncelleme aile sahibinin satırını kilitler. Profil alanları ve ilgi alanları aynı transaction içinde kaydedilir.
+
 ## Tablolar
 
 ### `users`

@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import Register from './Register';
 import Dashboard from './Dashboard';
+import AppHeader from './AppHeader';
 
 const errorText: Record<number, string> = {
   400: 'E-postanı ve en az 8 karakterlik şifreni kontrol et.',
@@ -54,20 +55,11 @@ export default function App() {
 
   if (registering && !token) return <Register onToken={saveToken} onClose={() => setRegistering(false)} />;
 
-  const header = (
-    <header className="ma-header">
-      <div className="ma-brand">
-        <img src="/logo.svg" alt="" />
-        minik adımlar
-      </div>
-    </header>
-  );
-
-  if (token && me) return <Dashboard key={token} token={token} email={me} onLogout={logout} header={header} />;
+  if (token && me) return <Dashboard key={token} token={token} email={me} onLogout={logout} />;
 
   return (
     <>
-      {header}
+      <AppHeader />
       <main className="ma-main">
         <h1 className="duo-title">Tekrar hoş geldin!</h1>
         <form onSubmit={submit}>

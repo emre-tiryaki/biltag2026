@@ -126,6 +126,78 @@ test('register rejects bad onboarding data and rolls back', async () => {
 
 const baba = { email: 'Baba@b.com', password: 'password456', firstName: ' Mehmet ', lastName: 'Yılmaz', birthDate: '1988-07-01', interests: [2] };
 
+test('parents can edit their own profile and their shared children', async (t) => {
+  const db = fakeDb();
+  const app = buildApp({ db, jwtSecret: 'test-secret', now: () => new Date('2026-12-19T12:00:00Z') });
+  t.after(() => app.close());
+  const request = (method, url, payload, token) => app.inject({
+    method, url, payload, headers: token ? { authorization: `Bearer ${token}` } : {},
+  });
+  const registered = await request('POST', '/api/register', { ...signup, partner: baba });
+  assert.equal(registered.statusCode, 201);
+  const owner = registered.json().token;
+  const partner = (await request('POST', '/api/login', baba)).json().token;
+  assert.equal((await request('GET', '/api/profile')).statusCode, 401);
+  const profile = await request('GET', '/api/profile', undefined, partner);
+  assert.equal(profile.statusCode, 200);
+  assert.equal(profile.headers['cache-control'], 'no-store');
+  assert.deepEqual(profile.json().parent, {
+    email: 'baba@b.com', firstName: 'Mehmet', lastName: 'Yılmaz',
+    birthDate: '1988-07-01', role: 'baba', interests: [2],
+  });
+  assert.deepEqual(profile.json().children[0], { id: 1, ...signup.children[0], name: 'Can' });
+
+  const updatedParent = await request('PATCH', '/api/profile', { firstName: ' Murat ', interests: [] }, partner);
+  assert.equal(updatedParent.statusCode, 200);
+  assert.equal(updatedParent.json().firstName, 'Murat');
+  assert.deepEqual(updatedParent.json().interests, []);
+  assert.equal(db.tables.users[0].first_name, signup.firstName.trim());
+
+  const childUrl = '/api/profile/children/1';
+  db.tables.children[0].assessment_completed = true;
+  db.tables.children[0].development_goals = ['Kaba Motor Gelişimi'];
+  const valid = await request('PATCH', childUrl, { name: 'Deniz', birthDate: '2020-12-19', school: null, interests: [2] }, partner);
+  assert.equal(valid.statusCode, 200);
+  assert.equal(valid.json().age, 6);
+  assert.equal(valid.json().name, 'Deniz');
+  assert.equal(valid.json().assessmentCompleted, true);
+  assert.deepEqual(valid.json().developmentGoals, ['Kaba Motor Gelişimi']);
+  const saved = (await request('GET', '/api/profile', undefined, owner)).json().children[0];
+  assert.equal(saved.school, null);
+  assert.deepEqual(saved.interests, [2]);
+
+  assert.equal((await request('PATCH', childUrl, { birthDate: '2026-12-20' }, owner)).statusCode, 400);
+  assert.equal((await request('PATCH', '/api/profile', { birthDate: '2008-12-18' }, owner)).statusCode, 400);
+  assert.equal((await request('PATCH', childUrl, { name: 'Ada', interests: [99] }, owner)).statusCode, 400);
+  assert.deepEqual((await request('GET', '/api/profile', undefined, owner)).json().children[0], saved);
+  const guarded = await request('PATCH', childUrl, { id: 2, user_id: 99, name: ' Deniz ' }, owner);
+  assert.equal(guarded.statusCode, 200);
+  assert.equal(guarded.json().id, 1);
+  assert.equal(db.tables.children[1].name, signup.children[1].name);
+
+  const other = (await request('POST', '/api/register', { ...signup, email: 'other@example.com' })).json().token;
+  assert.equal((await request('PATCH', childUrl, { name: 'Ada' }, other)).statusCode, 404);
+});
+
+test('profile patches preserve missing fields on legacy accounts and children', async (t) => {
+  const db = fakeDb();
+  const app = buildApp({ db, jwtSecret: 'test-secret', now: () => new Date('2026-12-19T12:00:00Z') });
+  t.after(() => app.close());
+  const registered = await app.inject({ method: 'POST', url: '/api/register', payload: signup });
+  assert.equal(registered.statusCode, 201);
+  Object.assign(db.tables.users[0], { first_name: null, birth_date: null, role: null });
+  Object.assign(db.tables.children[0], { name: null, gender: null, birth_date: '2006-12-19' });
+  const headers = { authorization: `Bearer ${registered.json().token}` };
+  const parent = await app.inject({ method: 'PATCH', url: '/api/profile', headers, payload: { lastName: 'Demir' } });
+  assert.equal(parent.statusCode, 200);
+  assert.equal(parent.json().birthDate, null);
+  assert.equal(parent.json().role, null);
+  const child = await app.inject({ method: 'PATCH', url: '/api/profile/children/1', headers, payload: { name: 'Can' } });
+  assert.equal(child.statusCode, 200);
+  assert.equal(child.json().age, 20);
+  assert.equal(db.tables.children[0].gender, null);
+});
+
 test('family account: partner logs in and shares the owner family', async () => {
   const db = fakeDb();
   const app = buildApp({ db, jwtSecret: 'test-secret' });

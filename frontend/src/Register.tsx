@@ -6,26 +6,12 @@ import QuizShell from './quiz/QuizShell';
 import { useQuiz, type QuizStep } from './quiz/useQuiz';
 import { badName, childDateError, MAX_PARENT_AGE, okName, parentDateError } from './validation';
 import { assessmentSteps, type AssessmentDraft } from './DevelopmentAssessment';
+import { DISABILITIES, GENDERS, ROLES, SCHOOLS } from './profileOptions';
 
 type Interest = { id: number; name: string; icon: string };
 // undefined = not answered yet; null = "gitmiyor" / "yok"
 type Child = { name: string; gender?: 'kiz' | 'erkek'; birthDate: string; school?: 'anaokulu' | 'ilkokul' | null; disability?: string | null; interests: number[]; assessment?: AssessmentDraft };
 
-const SCHOOLS = [
-  { value: null, label: '🏠 Gitmiyor' },
-  { value: 'anaokulu', label: '🧸 Anaokulu' },
-  { value: 'ilkokul', label: '🎒 İlkokul' },
-] as const;
-const ROLES = [
-  { value: 'anne', label: '👩 Anne' },
-  { value: 'baba', label: '👨 Baba' },
-] as const;
-const GENDERS = [
-  { value: 'kiz', label: '👧 Kız' },
-  { value: 'erkek', label: '👦 Erkek' },
-] as const;
-// keep in sync with DISABILITIES in backend/src/app.js
-const DISABILITIES = ['İşitme', 'Görme', 'Fiziksel', 'Otizm', 'Dikkat eksikliği', 'Öğrenme güçlüğü', 'Down sendromu', 'Diğer'];
 const MAX_CHILDREN = 10;
 const HOURS_PER_DAY = 24;
 const MINUTES_PER_HOUR = 60;

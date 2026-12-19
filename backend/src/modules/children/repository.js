@@ -22,6 +22,11 @@ export async function addInterests(q, childId, interestIds) {
   await q.query('INSERT INTO child_interests (child_id, interest_id) SELECT $1, unnest($2::int[])', [childId, interestIds]);
 }
 
+export async function replaceInterests(q, childId, interestIds) {
+  await q.query('DELETE FROM child_interests WHERE child_id = $1', [childId]);
+  await addInterests(q, childId, interestIds);
+}
+
 export async function listByFamily(q, familyId) {
   const { rows } = await q.query(
     `SELECT id, name, birth_date::text AS birth_date, development_goals, assessment_completed

@@ -36,7 +36,17 @@ test/
   *.test.js              birim testleri
 ```
 
-Modüller: `auth` (kayıt, giriş, me), `catalog` (ilgi alanları, materyaller), `children` (çocuk profilleri, test tekrarı), `development` (gelişim testi ve hedef önerileri), `plans` (haftalık gelişim planı, etkinlik seçimi, geri bildirim).
+Modüller: `auth` (kayıt, giriş, me), `catalog` (ilgi alanları, materyaller), `children` (çocuk profilleri, test tekrarı), `development` (gelişim testi ve hedef önerileri), `plans` (haftalık gelişim planı, etkinlik seçimi, geri bildirim), `profile` (ebeveyn ve çocuk bilgilerini düzenleme).
+
+## Profil (`profile`)
+
+Profil istekleri oturum belirteci gerektirir. Aile üyeliği veritabanından alınır ve yanıtlar önbelleğe alınmaz.
+
+- `GET /api/profile` giriş yapan ebeveyni ve ailesinin çocuklarını düzenleme alanlarıyla birlikte döndürür.
+- `PATCH /api/profile` giriş yapan ebeveynin `firstName`, `lastName`, `birthDate`, `role` ve `interests` alanlarını günceller ve ebeveyn bilgilerini döndürür.
+- `PATCH /api/profile/children/:id` aileye ait çocuğun `name`, `gender`, `birthDate`, `school`, `disability` ve `interests` alanlarını günceller ve `GET /api/children` ile aynı biçimde bir çocuk özeti döndürür. Aile dışındaki çocuklar için `404` döner.
+
+İstek gövdesine yalnızca değişecek alanlar gönderilir. `interests` gönderildiğinde seçili kimliklerin tamamını içerir. Boş dizi seçimleri temizler. Okul ve engel durumu `null` ile kaldırılabilir.
 
 ## Katman kuralları
 
