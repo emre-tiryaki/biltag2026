@@ -3,9 +3,9 @@
 // Returns the new user's id, or undefined when the email is taken.
 export async function insert(q, user) {
   const { rows } = await q.query(
-    `INSERT INTO users (email, password_hash, first_name, last_name, birth_date, role, materials, family_id)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8) ON CONFLICT (email) DO NOTHING RETURNING id`,
-    [user.email, user.passwordHash, user.firstName, user.lastName, user.birthDate, user.role, user.materials, user.familyId],
+    `INSERT INTO users (email, password_hash, first_name, last_name, birth_date, role, materials, family_id, daily_minutes)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) ON CONFLICT (email) DO NOTHING RETURNING id`,
+    [user.email, user.passwordHash, user.firstName, user.lastName, user.birthDate, user.role, user.materials, user.familyId, user.dailyMinutes],
   );
   return rows[0]?.id;
 }

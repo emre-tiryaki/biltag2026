@@ -21,6 +21,7 @@ erDiagram
         TEXT first_name "Ad"
         TEXT last_name "Soyad"
         TEXT_ARRAY materials "Evde bulunan materyaller"
+        SMALLINT daily_minutes "Tüm çocuklara günde ayrılabilecek toplam dakika"
         TIMESTAMPTZ created_at "Kayıt zamanı, varsayılan now()"
     }
     interests {
@@ -70,6 +71,7 @@ Kayıt bir test (adım adım soru) şeklinde yapılır. Bütün cevaplar tek `PO
 | `first_name` | `TEXT` | — | Ad. API'de zorunlu, 1–50 karakter, baştaki/sondaki boşluk silinir. Harfle başlamalı; yalnızca harf (Türkçe dahil), boşluk, `'`, `.` ve `-` içerebilir (rakam, emoji, `<` gibi karakterler `400`). Kolon, bu alan eklenmeden önce açılmış hesaplar için `NULL` olabilir. |
 | `last_name` | `TEXT` | — | Soyad. `first_name` ile aynı kurallar. |
 | `materials` | `TEXT[]` | `NOT NULL`, varsayılan `'{}'` | Evde bulunan materyaller (ör. `Oyun hamuru`, `Yapboz`). Seçenekler `materials` tablosundan gelir; burada adları saklanır. En fazla 30 öğe, her biri en fazla 50 karakter. Boş olabilir. |
+| `daily_minutes` | `SMALLINT` | `CHECK (daily_minutes BETWEEN 0 AND 1440)` | Tüm çocuklara günde ayrılabilecek toplam dakika. Hesabı açan ebeveynin satırına yazılır. Eski hesaplarda ve ikinci ebeveynin satırında `NULL` kalır. |
 | `birth_date` | `DATE` | — | Ebeveynin doğum tarihi (`YYYY-MM-DD`). API'de zorunlu. Ebeveyn 18–100 yaş arasında olmalıdır. Bu alan eklenmeden önce açılmış hesaplar için `NULL` olabilir. |
 | `role` | `TEXT` | `CHECK (role IN ('anne', 'baba'))` | Ebeveynin anne mi baba mı olduğu; cinsiyeti de bundan çıkar. API'de zorunlu. Aile hesabında ikinci ebeveyne otomatik olarak diğer rol verilir. Bu alan eklenmeden önce açılmış hesaplar için `NULL` olabilir. |
 | `family_id` | `INT` | FK `users(id)` `ON DELETE CASCADE` | Aile hesabında ikinci ebeveynin satırında dolu olur ve hesabı açan ebeveyni gösterir. Çocuklar hesabı açanın `id`'sine bağlıdır; ikinci ebeveyn aynı çocukları `family_id` üzerinden görür. Hesabı açan ebeveyn ve tek hesaplarda `NULL`. İkinci ebeveynin `materials` alanı boş kalır; evdeki materyaller hesabı açanın satırındadır. |
@@ -175,6 +177,7 @@ Birincil anahtar `(child_id, interest_id)`.
   "birthDate": "1990-03-15",
   "interests": [1, 4],
   "materials": ["Oyun hamuru", "Yapboz"],
+  "dailyMinutes": 30,
   "partner": {
     "email": "mehmet@ornek.com", "password": "en-az-8-karakter",
     "firstName": "Mehmet", "lastName": "Yılmaz", "birthDate": "1988-07-01", "interests": [2, 3]
@@ -186,6 +189,8 @@ Birincil anahtar `(child_id, interest_id)`.
 ```
 
 `partner` isteğe bağlıdır (aile hesabı). Gelirse aynı transaction içinde `family_id` hesabı açan kullanıcı olan ikinci bir `users` satırı ve onun `user_interests` satırları eklenir. Ad, soyad, doğum tarihi ve ilgi alanları ana kullanıcıyla aynı kurallarla zorunludur; rol otomatik olarak diğer roldür. E-postası ana e-postayla aynıysa `400`, zaten kayıtlıysa `409` döner ve hiçbir satır kalmaz.
+
+`dailyMinutes` kayıt isteğinin kökünde zorunludur. Tüm çocuklar için toplam süreyi belirtir ve 0 ile 1440 arasında bir tam sayı olmalıdır.
 
 Kayıt isteği 0–18 yaşındaki tüm çocuklar için `developmentAnswers` alanını içerebilir. Önceki kayıt istemcileri bu alan olmadan çalışmaya devam eder. Bir alanda cevaplardan biri `null` ise alan puanı da `null` saklanır. Diğer cevap 2 ise sonuç `provisional`, aksi durumda `observe` olur. Puanlar ve ham cevaplar profil API yanıtında yer almaz.
 
