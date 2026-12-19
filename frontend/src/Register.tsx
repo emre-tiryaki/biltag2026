@@ -3,6 +3,7 @@ import Calendar, { today } from './quiz/Calendar';
 import Choice from './quiz/Choice';
 import QuizShell from './quiz/QuizShell';
 import { useQuiz, type QuizStep } from './quiz/useQuiz';
+import { badName, childDateError, MAX_PARENT_AGE, okName, parentDateError } from './validation';
 
 type Interest = { id: number; name: string; icon: string };
 // undefined = not answered yet; null = "gitmiyor" / "yok"
@@ -38,6 +39,7 @@ const errorText: Record<number, string> = {
   409: 'Bu e-posta (ya da eşinin e-postası) zaten kayıtlı. Başka bir adres dener misin?',
 };
 
+const errorLine = (message?: string) => message && <span className="duo-error">{message}</span>;
 const toggle = <T,>(list: T[], item: T) => (list.includes(item) ? list.filter((x) => x !== item) : [...list, item]);
 
 export default function Register({ onToken, onClose }: { onToken: (t: string) => void; onClose: () => void }) {
@@ -101,18 +103,21 @@ export default function Register({ onToken, onClose }: { onToken: (t: string) =>
   // the second parent always has the other role (see backend)
   const [partnerNoun, partnerOf, partnerAcc] = role === 'baba' ? ['Anne', 'Annenin', 'Anneyi'] : ['Baba', 'Babanın', 'Babayı'];
   const partnerWho = partner.firstName.trim() || partnerNoun;
+  const parentDates = family ? [birthDate, partner.birthDate] : [birthDate];
+  // family account: questions are asked to both parents ("siz")
   const sameEmail = partner.email !== '' && partner.email.trim().toLowerCase() === email.trim().toLowerCase();
 
   const steps: QuizStep[] = [
     {
       title: 'Seni tanıyalım',
-      valid: firstName.trim() !== '' && lastName.trim() !== '' && role !== undefined,
+      valid: okName(firstName) && okName(lastName) && role !== undefined,
       body: (
         <>
           <input className="duo-input" aria-label="Ad" placeholder="Adın" autoFocus autoComplete="given-name" maxLength={50}
             value={firstName} onChange={(e) => setFirstName(e.target.value)} />
           <input className="duo-input ma-gap" aria-label="Soyad" placeholder="Soyadın" autoComplete="family-name" maxLength={50}
             value={lastName} onChange={(e) => setLastName(e.target.value)} />
+          {(badName(firstName) || badName(lastName)) && <span className="duo-error">İsimde sadece harf kullanabilirsin.</span>}
           <div className="ma-choices ma-gap" role="group" aria-label="Anne mi, baba mı?">
             {ROLES.map((r) => (
               <Choice key={r.value} selected={role === r.value} onClick={() => setRole(r.value)}>{r.label}</Choice>
@@ -123,8 +128,13 @@ export default function Register({ onToken, onClose }: { onToken: (t: string) =>
     },
     {
       title: 'Ne zaman doğdun?',
-      valid: birthDate !== '' && birthDate <= today,
-      body: <Calendar value={birthDate} onChange={setBirthDate} years={100} />,
+      valid: birthDate !== '' && !parentDateError(birthDate, today),
+      body: (
+        <>
+          <Calendar value={birthDate} onChange={setBirthDate} years={MAX_PARENT_AGE + 1} />
+          {birthDate && errorLine(parentDateError(birthDate, today))}
+        </>
+      ),
     },
     {
       title: 'Nelerden hoşlanırsın?',
@@ -148,20 +158,26 @@ export default function Register({ onToken, onClose }: { onToken: (t: string) =>
       ? [
           {
             title: `${partnerAcc} tanıyalım: adı ne?`,
-            valid: partner.firstName.trim() !== '' && partner.lastName.trim() !== '',
+            valid: okName(partner.firstName) && okName(partner.lastName),
             body: (
               <>
                 <input className="duo-input" aria-label={`${partnerOf} adı`} placeholder="Adı" autoFocus maxLength={50}
                   value={partner.firstName} onChange={(e) => setPartner({ firstName: e.target.value })} />
                 <input className="duo-input ma-gap" aria-label={`${partnerOf} soyadı`} placeholder="Soyadı" maxLength={50}
                   value={partner.lastName} onChange={(e) => setPartner({ lastName: e.target.value })} />
+                {(badName(partner.firstName) || badName(partner.lastName)) && <span className="duo-error">İsimde sadece harf kullanabilirsin.</span>}
               </>
             ),
           },
           {
             title: `${partnerWho} ne zaman doğdu?`,
-            valid: partner.birthDate !== '' && partner.birthDate <= today,
-            body: <Calendar value={partner.birthDate} onChange={(d) => setPartner({ birthDate: d })} years={100} />,
+            valid: partner.birthDate !== '' && !parentDateError(partner.birthDate, today),
+            body: (
+              <>
+                <Calendar value={partner.birthDate} onChange={(d) => setPartner({ birthDate: d })} years={MAX_PARENT_AGE + 1} />
+                {partner.birthDate && errorLine(parentDateError(partner.birthDate, today))}
+              </>
+            ),
           },
           {
             title: `${partnerWho} nelerden hoşlanır?`,
@@ -171,7 +187,7 @@ export default function Register({ onToken, onClose }: { onToken: (t: string) =>
         ]
       : []),
     {
-      title: 'Kaç çocuğun var?',
+      title: family ? 'Kaç çocuğunuz var?' : 'Kaç çocuğun var?',
       valid: countValid,
       body: (
         <>
@@ -185,16 +201,17 @@ export default function Register({ onToken, onClose }: { onToken: (t: string) =>
       ),
     },
     ...children.flatMap((c, i): QuizStep[] => {
-      const label = children.length > 1 ? `${i + 1}. çocuğunu` : 'Çocuğunu';
+      const label = `${children.length > 1 ? `${i + 1}. ç` : 'Ç'}ocuğ${family ? 'unuzu' : 'unu'}`;
       const who = c.name.trim();
       return [
         {
           title: `${label} tanıyalım: adı ne?`,
-          valid: who !== '' && c.gender !== undefined,
+          valid: okName(c.name) && c.gender !== undefined,
           body: (
             <>
               <input className="duo-input" aria-label="Çocuğun adı" placeholder="Adı" autoFocus maxLength={50}
                 value={c.name} onChange={(e) => setChild(i, { name: e.target.value })} />
+              {badName(c.name) && <span className="duo-error">İsimde sadece harf kullanabilirsin.</span>}
               <div className="ma-choices ma-gap" role="group" aria-label="Cinsiyet">
                 {GENDERS.map((g) => (
                   <Choice key={g.value} selected={c.gender === g.value} onClick={() => setChild(i, { gender: g.value })}>
@@ -207,8 +224,13 @@ export default function Register({ onToken, onClose }: { onToken: (t: string) =>
         },
         {
           title: `${who} ne zaman doğdu?`,
-          valid: c.birthDate !== '' && c.birthDate <= today,
-          body: <Calendar value={c.birthDate} onChange={(birthDate) => setChild(i, { birthDate })} />,
+          valid: c.birthDate !== '' && !childDateError(c.birthDate, parentDates, today),
+          body: (
+            <>
+              <Calendar value={c.birthDate} onChange={(birthDate) => setChild(i, { birthDate })} />
+              {c.birthDate && errorLine(childDateError(c.birthDate, parentDates, today))}
+            </>
+          ),
         },
         {
           title: `${who} nelerden hoşlanır?`,
@@ -242,7 +264,7 @@ export default function Register({ onToken, onClose }: { onToken: (t: string) =>
           ),
         },
         {
-          title: `${who} için gelişim hedeflerin neler?`,
+          title: `${who} için gelişim hedefler${family ? 'iniz' : 'in'} neler?`,
           valid: true,
           body: iconChoices(DEVELOPMENT_GOALS, (goal) => c.developmentGoals.includes(goal.name),
             (goal) => setChild(i, { developmentGoals: toggle(c.developmentGoals, goal.name) })),

@@ -66,10 +66,10 @@ Kayıt bir test (adım adım soru) şeklinde yapılır. Bütün cevaplar tek `PO
 | `id` | `SERIAL` | `PRIMARY KEY` | Kullanıcının benzersiz kimliği. JWT içine `id` olarak yazılır. |
 | `email` | `TEXT` | `UNIQUE`, `NOT NULL` | Kullanıcının e-posta adresi. Kayıt ve girişte küçük harfe çevrilir, bu yüzden büyük/küçük harf farkı aynı hesabı gösterir. En fazla 254 karakter (API doğrulaması). |
 | `password_hash` | `TEXT` | `NOT NULL` | Parolanın bcrypt hash'i (cost 10). Düz parola hiçbir zaman saklanmaz. Parola 8–72 karakter olmalıdır; bcrypt 72 byte sonrasını yok sayar. |
-| `first_name` | `TEXT` | — | Ad. API'de zorunlu, 1–50 karakter, baştaki/sondaki boşluk silinir. Kolon, bu alan eklenmeden önce açılmış hesaplar için `NULL` olabilir. |
+| `first_name` | `TEXT` | — | Ad. API'de zorunlu, 1–50 karakter, baştaki/sondaki boşluk silinir. Harfle başlamalı; yalnızca harf (Türkçe dahil), boşluk, `'`, `.` ve `-` içerebilir (rakam, emoji, `<` gibi karakterler `400`). Kolon, bu alan eklenmeden önce açılmış hesaplar için `NULL` olabilir. |
 | `last_name` | `TEXT` | — | Soyad. `first_name` ile aynı kurallar. |
 | `materials` | `TEXT[]` | `NOT NULL`, varsayılan `'{}'` | Evde bulunan materyaller (ör. `Oyun hamuru`, `Yapboz`). Seçenekler `materials` tablosundan gelir; burada adları saklanır. En fazla 30 öğe, her biri en fazla 50 karakter. Boş olabilir. |
-| `birth_date` | `DATE` | — | Ebeveynin doğum tarihi (`YYYY-MM-DD`). API'de zorunlu. Bu alan eklenmeden önce açılmış hesaplar için `NULL` olabilir. |
+| `birth_date` | `DATE` | — | Ebeveynin doğum tarihi (`YYYY-MM-DD`). API'de zorunlu. Ebeveyn 18–100 yaş arasında olmalıdır. Bu alan eklenmeden önce açılmış hesaplar için `NULL` olabilir. |
 | `role` | `TEXT` | `CHECK (role IN ('anne', 'baba'))` | Ebeveynin anne mi baba mı olduğu; cinsiyeti de bundan çıkar. API'de zorunlu. Aile hesabında ikinci ebeveyne otomatik olarak diğer rol verilir. Bu alan eklenmeden önce açılmış hesaplar için `NULL` olabilir. |
 | `family_id` | `INT` | FK `users(id)` `ON DELETE CASCADE` | Aile hesabında ikinci ebeveynin satırında dolu olur ve hesabı açan ebeveyni gösterir. Çocuklar hesabı açanın `id`'sine bağlıdır; ikinci ebeveyn aynı çocukları `family_id` üzerinden görür. Hesabı açan ebeveyn ve tek hesaplarda `NULL`. İkinci ebeveynin `materials` alanı boş kalır; evdeki materyaller hesabı açanın satırındadır. |
 | `created_at` | `TIMESTAMPTZ` | `NOT NULL`, varsayılan `now()` | Hesabın oluşturulduğu zaman (saat dilimi bilgisiyle). |
@@ -101,7 +101,7 @@ Başlangıç verisi `backend/src/server.js` içinde `INSERT ... ON CONFLICT (nam
 | `name` | `TEXT` | `UNIQUE`, `NOT NULL` | Ekranda görünen ad (ör. `Yapboz`). Seçilen adlar `users.materials` dizisine yazılır. |
 | `icon` | `TEXT` | `NOT NULL` | Emoji ikon (ör. `🧩`). |
 
-Başlangıç verisi `interests` ile aynı şekilde `server.js` içinde eklenir ve ikonlar her açılışta güncellenir. `users.materials` bu tabloya foreign key ile bağlı değildir: bir materyalin adını değiştirmek eski kayıtları güncellemez.
+Başlangıç verisi `interests` ile aynı şekilde `server.js` içinde eklenir ve ikonlar her açılışta güncellenir. `users.materials` bu tabloya foreign key ile bağlı değildir: bir materyalin adını değiştirmek eski kayıtları güncellemez. Kayıtta gönderilen her adın bu tabloda olması gerekir, yoksa API `400` döner.
 
 ### `user_interests`
 
@@ -122,9 +122,9 @@ Birincil anahtar `(user_id, interest_id)`: aynı ilgi alanı bir kullanıcıya i
 |---|---|---|---|
 | `id` | `SERIAL` | `PRIMARY KEY` | Çocuğun kimliği. |
 | `user_id` | `INT` | `NOT NULL`, FK `users(id)` `ON DELETE CASCADE` | Ebeveyn. |
-| `name` | `TEXT` | — | Çocuğun adı. API'de zorunlu, 1–50 karakter, baştaki/sondaki boşluk silinir. Kolon, bu alan eklenmeden önce yazılmış satırlar için `NULL` olabilir. |
+| `name` | `TEXT` | — | Çocuğun adı. API'de zorunlu, `users.first_name` ile aynı kurallar. Kolon, bu alan eklenmeden önce yazılmış satırlar için `NULL` olabilir. |
 | `gender` | `TEXT` | `CHECK (gender IN ('kiz', 'erkek'))` | Cinsiyet. API'de zorunlu. Eski satırlar için `NULL` olabilir. |
-| `birth_date` | `DATE` | `NOT NULL` | Doğum tarihi (`YYYY-MM-DD`, API geçersiz günleri reddeder). |
+| `birth_date` | `DATE` | `NOT NULL` | Doğum tarihi (`YYYY-MM-DD`, API geçersiz günleri reddeder). Gelecekte olamaz, çocuk en fazla 18 yaşında olabilir ve her ebeveyn çocuktan en az 12 yaş büyük olmalıdır (`implausibleDates`, `backend/src/app.js`; frontend'de aynı kurallar `frontend/src/validation.ts`). Sunucu UTC'de çalıştığı için "bugün" bir gün ileri alınır. |
 | `school` | `TEXT` | `CHECK (school IN ('anaokulu', 'ilkokul'))` | Gittiği okul. Okula gitmiyorsa `NULL`. |
 | `disability` | `TEXT` | — | Engel durumu. API yalnızca sabit seçenekleri kabul eder (`backend/src/app.js`, `DISABILITIES`: `İşitme`, `Görme`, `Fiziksel`, `Otizm`, `Dikkat eksikliği`, `Öğrenme güçlüğü`, `Down sendromu`, `Diğer`). Yoksa `NULL`. Bu kural eklenmeden önce yazılmış serbest metinler kolonda kalabilir. |
 | `development_goals` | `TEXT[]` | `NOT NULL`, varsayılan `'{}'` | Kayıtta bu çocuk için seçilen gelişim hedefleri. Altı seçenekten birden fazlası seçilebilir. Gönderilmezse boş dizi saklanır. |

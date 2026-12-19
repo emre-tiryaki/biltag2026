@@ -4,7 +4,8 @@ import bcrypt from 'bcryptjs';
 
 const email = { type: 'string', format: 'email', maxLength: 254 };
 const password = { type: 'string', minLength: 8, maxLength: 72 }; // bcrypt ignores bytes past 72
-const name = { type: 'string', minLength: 1, maxLength: 50, pattern: '\\S' };
+// letters, spaces, apostrophes, dots and hyphens; must start with a letter (keep in sync with frontend/src/validation.ts)
+const name = { type: 'string', minLength: 1, maxLength: 50, pattern: "^\\s*\\p{L}[\\p{L}\\s'.-]*$" };
 const role = { enum: ['anne', 'baba'] };
 const interestIds = { type: 'array', maxItems: 50, uniqueItems: true, items: { type: 'integer', minimum: 1 } };
 
@@ -13,6 +14,25 @@ const DEVELOPMENT_GOALS = [
   'Bilişsel Gelişim', 'Dil Gelişimi', 'İnce Motor Gelişimi', 'Kaba Motor Gelişimi',
   'Sosyal ve Duygusal Gelişim', 'Öz Bakım Becerileri',
 ];
+
+// keep in sync with frontend/src/validation.ts
+const MIN_PARENT_AGE = 18;
+const MAX_PARENT_AGE = 100;
+const MAX_CHILD_AGE = 18;
+const MIN_PARENT_GAP = 12; // years a parent must be older than each child
+const shiftYears = (date, n) => `${String(Number(date.slice(0, 4)) + n).padStart(4, '0')}${date.slice(4)}`;
+
+// Dates the schema accepts but no real family has. Returns an error or undefined.
+// today defaults to tomorrow (UTC) so a date picked "today" in Türkiye (UTC+3) is not in the future.
+export function implausibleDates(body, today = new Date(Date.now() + 864e5).toISOString().slice(0, 10)) {
+  const parents = [body, body.partner].filter(Boolean);
+  if (parents.some((p) => p.birthDate > shiftYears(today, -MIN_PARENT_AGE) || p.birthDate <= shiftYears(today, -MAX_PARENT_AGE - 1)))
+    return 'Parent age out of range';
+  for (const c of body.children) {
+    if (c.birthDate > today || c.birthDate <= shiftYears(today, -MAX_CHILD_AGE - 1)) return 'Child age out of range';
+    if (parents.some((p) => c.birthDate < shiftYears(p.birthDate, MIN_PARENT_GAP))) return 'Child too close in age to a parent';
+  }
+}
 
 const credentials = {
   body: { type: 'object', required: ['email', 'password'], properties: { email, password } },
@@ -74,6 +94,10 @@ export function buildApp({ db, jwtSecret, logger = false }) {
     const { role, materials, children, partner } = req.body;
     const email = req.body.email.toLowerCase();
     if (partner?.email.toLowerCase() === email) return reply.code(400).send({ error: 'Partner email must differ' });
+    const implausible = implausibleDates(req.body);
+    if (implausible) return reply.code(400).send({ error: implausible });
+    const known = await db.query('SELECT count(*)::int AS n FROM materials WHERE name = ANY($1)', [materials]);
+    if (known.rows[0].n !== materials.length) return reply.code(400).send({ error: 'Unknown material' });
     const client = await db.connect();
     // returns the new user's id, or undefined when the email is taken
     const addParent = async (p, parentRole, homeMaterials, familyId) => {
