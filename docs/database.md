@@ -26,6 +26,7 @@ erDiagram
     interests {
         SERIAL id PK
         TEXT name UK "İlgi alanı adı"
+        TEXT icon "Emoji ikon"
     }
     user_interests {
         INT user_id PK,FK
@@ -36,7 +37,7 @@ erDiagram
         INT user_id FK "Ebeveyn"
         DATE birth_date "Doğum tarihi"
         TEXT school "anaokulu / ilkokul / NULL"
-        TEXT disability "Engel durumu, yoksa NULL"
+        TEXT disability "Engel durumu seçeneği, yoksa NULL"
     }
     child_interests {
         INT child_id PK,FK
@@ -75,8 +76,9 @@ Kayıt bir test (adım adım soru) şeklinde yapılır. Bütün cevaplar tek `PO
 |---|---|---|---|
 | `id` | `SERIAL` | `PRIMARY KEY` | İlgi alanının kimliği. Join tablolarında kullanılır. |
 | `name` | `TEXT` | `UNIQUE`, `NOT NULL` | Ekranda görünen ad (ör. `Müzik`). |
+| `icon` | `TEXT` | `NOT NULL`, varsayılan `'⭐'` | Emoji ikon (ör. `🎵`). Kayıt ekranında seçim kartında büyük gösterilir, adı altında yazar. |
 
-Başlangıç verisi `backend/src/server.js` içinde `INSERT ... ON CONFLICT (name) DO NOTHING` ile her açılışta eklenir. Yeni ilgi alanı eklemek için listeye satır eklemek yeterlidir. Var olan satırı silmek, onu seçmiş kullanıcılar yüzünden foreign key hatası verir.
+Başlangıç verisi `backend/src/server.js` içinde `INSERT ... ON CONFLICT (name) DO UPDATE SET icon = EXCLUDED.icon` ile her açılışta eklenir; var olan satırların ikonu da güncellenir. Yeni ilgi alanı eklemek için listeye ad ve ikonla bir satır eklemek yeterlidir. Var olan satırı silmek, onu seçmiş kullanıcılar yüzünden foreign key hatası verir.
 
 ### `user_interests`
 
@@ -99,13 +101,13 @@ Birincil anahtar `(user_id, interest_id)`: aynı ilgi alanı bir kullanıcıya i
 | `user_id` | `INT` | `NOT NULL`, FK `users(id)` `ON DELETE CASCADE` | Ebeveyn. |
 | `birth_date` | `DATE` | `NOT NULL` | Doğum tarihi (`YYYY-MM-DD`, API geçersiz günleri reddeder). |
 | `school` | `TEXT` | `CHECK (school IN ('anaokulu', 'ilkokul'))` | Gittiği okul. Okula gitmiyorsa `NULL`. |
-| `disability` | `TEXT` | — | Engel durumu, serbest metin, en fazla 200 karakter. Yoksa `NULL`. |
+| `disability` | `TEXT` | — | Engel durumu. API yalnızca sabit seçenekleri kabul eder (`backend/src/app.js`, `DISABILITIES`: `İşitme`, `Görme`, `Fiziksel`, `Otizm`, `Dikkat eksikliği`, `Öğrenme güçlüğü`, `Down sendromu`, `Diğer`). Yoksa `NULL`. Bu kural eklenmeden önce yazılmış serbest metinler kolonda kalabilir. |
 
 **İndeksler:**
 
 - `children_user_id_idx` — `user_id` üzerinde, bir kullanıcının çocuklarını bulmak için.
 
-Kullanıcı başına en fazla 10 çocuk API'de sınırlıdır; kayıt ekranında 0–5 arası seçilebilir.
+Her kullanıcının en az 1, en fazla 10 çocuğu olmalıdır (API'de `minItems: 1`, `maxItems: 10`). Kayıt ekranında çocuk sayısı 1–10 arası sayı olarak yazılır.
 
 ### `child_interests`
 
@@ -122,7 +124,7 @@ Birincil anahtar `(child_id, interest_id)`.
 
 | Endpoint | Sorgu | Not |
 |---|---|---|
-| `GET /api/interests` | `SELECT id, name FROM interests ORDER BY id` | Kimlik doğrulama gerektirmez; kayıt ekranı açılırken çağrılır. |
+| `GET /api/interests` | `SELECT id, name, icon FROM interests ORDER BY id` | Kimlik doğrulama gerektirmez; kayıt ekranı açılırken çağrılır. |
 | `POST /api/register` | Transaction içinde: `INSERT INTO users ... ON CONFLICT (email) DO NOTHING RETURNING id`, sonra `user_interests`, her çocuk için `children` ve `child_interests` insert'leri | E-posta zaten varsa `409`. Olmayan bir ilgi alanı id'si foreign key hatası verir (`23503`), transaction geri alınır ve API `400` döner. |
 | `POST /api/login` | `SELECT id, password_hash FROM users WHERE email = $1` | Hash `bcrypt.compare` ile doğrulanır. Hatalıysa `401`. |
 | `GET /api/me` | — | Veritabanına gitmez. Bilgiyi JWT'den okur. |

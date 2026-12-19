@@ -7,6 +7,8 @@ const password = { type: 'string', minLength: 8, maxLength: 72 }; // bcrypt igno
 const name = { type: 'string', minLength: 1, maxLength: 50, pattern: '\\S' };
 const interestIds = { type: 'array', maxItems: 50, uniqueItems: true, items: { type: 'integer', minimum: 1 } };
 
+export const DISABILITIES = ['İşitme', 'Görme', 'Fiziksel', 'Otizm', 'Dikkat eksikliği', 'Öğrenme güçlüğü', 'Down sendromu', 'Diğer'];
+
 const credentials = {
   body: { type: 'object', required: ['email', 'password'], properties: { email, password } },
 };
@@ -25,6 +27,7 @@ const registration = {
       materials: { type: 'array', maxItems: 30, uniqueItems: true, items: { type: 'string', minLength: 1, maxLength: 50 } },
       children: {
         type: 'array',
+        minItems: 1,
         maxItems: 10,
         items: {
           type: 'object',
@@ -33,7 +36,7 @@ const registration = {
           properties: {
             birthDate: { type: 'string', format: 'date' },
             school: { enum: [null, 'anaokulu', 'ilkokul'] },
-            disability: { type: ['string', 'null'], maxLength: 200 },
+            disability: { enum: [null, ...DISABILITIES] },
             interests: interestIds,
           },
         },
@@ -46,7 +49,7 @@ export function buildApp({ db, jwtSecret, logger = false }) {
   const app = Fastify({ logger });
   app.register(jwt, { secret: jwtSecret });
 
-  app.get('/api/interests', async () => (await db.query('SELECT id, name FROM interests ORDER BY id')).rows);
+  app.get('/api/interests', async () => (await db.query('SELECT id, name, icon FROM interests ORDER BY id')).rows);
 
   app.post('/api/register', { schema: registration }, async (req, reply) => {
     const { firstName, lastName, interests, materials, children } = req.body;
@@ -69,7 +72,7 @@ export function buildApp({ db, jwtSecret, logger = false }) {
       for (const c of children) {
         const child = await client.query(
           'INSERT INTO children (user_id, birth_date, school, disability) VALUES ($1, $2, $3, $4) RETURNING id',
-          [userId, c.birthDate, c.school, c.disability?.trim() || null],
+          [userId, c.birthDate, c.school, c.disability],
         );
         await client.query('INSERT INTO child_interests (child_id, interest_id) SELECT $1, unnest($2::int[])', [
           child.rows[0].id,

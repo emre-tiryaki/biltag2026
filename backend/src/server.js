@@ -20,10 +20,11 @@ CREATE TABLE IF NOT EXISTS interests (
   id SERIAL PRIMARY KEY,
   name TEXT UNIQUE NOT NULL
 );
-INSERT INTO interests (name) VALUES
-  ('Müzik'), ('Resim'), ('Spor'), ('Doğa'), ('Hayvanlar'), ('Kitaplar'),
-  ('Bilim'), ('Oyunlar'), ('Dans'), ('Yemek'), ('Yapboz'), ('Teknoloji')
-ON CONFLICT (name) DO NOTHING;
+ALTER TABLE interests ADD COLUMN IF NOT EXISTS icon TEXT NOT NULL DEFAULT '⭐';
+INSERT INTO interests (name, icon) VALUES
+  ('Müzik', '🎵'), ('Resim', '🎨'), ('Spor', '⚽'), ('Doğa', '🌳'), ('Hayvanlar', '🐶'), ('Kitaplar', '📚'),
+  ('Bilim', '🔬'), ('Oyunlar', '🎲'), ('Dans', '💃'), ('Yemek', '🍳'), ('Yapboz', '🧩'), ('Teknoloji', '💻')
+ON CONFLICT (name) DO UPDATE SET icon = EXCLUDED.icon;
 
 CREATE TABLE IF NOT EXISTS user_interests (
   user_id INT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
