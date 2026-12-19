@@ -1,0 +1,30 @@
+name: Merge conflicts
+
+# PRs with conflicts get no CI run (GitHub can't build the merge commit),
+# so label + comment them to make the problem visible.
+
+on:
+  push:
+    branches: [main]
+  pull_request_target:
+    types: [opened, synchronize, reopened]
+
+permissions:
+  contents: read
+  pull-requests: write
+  issues: write
+
+jobs:
+  label:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ensure label exists
+        run: gh label create conflict --color B60205 --description "PR has merge conflicts" --force -R "$GITHUB_REPOSITORY"
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - uses: eps1lon/actions-label-merge-conflict@v3
+        with:
+          dirtyLabel: conflict
+          repoToken: ${{ secrets.GITHUB_TOKEN }}
+          commentOnDirty: "Bu PR'da merge conflict var. `main`'i branch'ine merge/rebase edip çöz."
+          commentOnClean: "Conflict çözüldü."

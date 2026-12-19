@@ -1,0 +1,146 @@
+name: CI
+
+# Stack-agnostic: finds every Node / Python / Go project in the repo and
+# runs its lint, tests and build. New projects are picked up automatically,
+# no workflow edit needed.
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  detect:
+    runs-on: ubuntu-latest
+    outputs:
+      node: ${{ steps.find.outputs.node }}
+      python: ${{ steps.find.outputs.python }}
+      go: ${{ steps.find.outputs.go }}
+    steps:
+      - uses: actions/checkout@v5
+      - id: find
+        run: |
+          # JSON list of directories that contain one of the given files
+          dirs() {
+            git ls-files "$@" | xargs -r -n1 dirname | sort -u | jq -R . | jq -sc .
+          }
+          {
+            echo "node=$(dirs package.json '*/package.json')"
+            echo "python=$(dirs pyproject.toml '*/pyproject.toml' requirements.txt '*/requirements.txt')"
+            echo "go=$(dirs go.mod '*/go.mod')"
+          } | tee -a "$GITHUB_OUTPUT"
+
+  node:
+    needs: detect
+    if: needs.detect.outputs.node != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        dir: ${{ fromJSON(needs.detect.outputs.node) }}
+    name: node (${{ matrix.dir }})
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ${{ matrix.dir }}
+    env:
+      CI: true
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - name: Install
+        run: |
+          corepack enable
+          if   [ -f pnpm-lock.yaml ];    then pnpm install --frozen-lockfile
+          elif [ -f yarn.lock ];         then yarn install --immutable || yarn install --frozen-lockfile
+          elif [ -f package-lock.json ]; then npm ci
+          else npm install
+          fi
+      - name: Lint, typecheck, test, build
+        run: |
+          pm=npm
+          [ -f pnpm-lock.yaml ] && pm=pnpm
+          [ -f yarn.lock ] && pm=yarn
+          for s in lint typecheck test build; do
+            cmd=$(node -p "require('./package.json').scripts?.['$s'] ?? ''")
+            if [ -z "$cmd" ] || [[ "$cmd" == *"no test specified"* ]]; then
+              echo "::notice::${{ matrix.dir }}: no '$s' script, skipped"
+              continue
+            fi
+            echo "::group::$pm run $s"
+            $pm run "$s"
+            echo "::endgroup::"
+          done
+
+  python:
+    needs: detect
+    if: needs.detect.outputs.python != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        dir: ${{ fromJSON(needs.detect.outputs.python) }}
+    name: python (${{ matrix.dir }})
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ${{ matrix.dir }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Install
+        run: |
+          python -m pip install -U pip
+          if [ -f requirements.txt ]; then pip install -r requirements.txt; fi
+          if [ -f requirements-dev.txt ]; then pip install -r requirements-dev.txt; fi
+          if [ -f pyproject.toml ]; then pip install -e ".[dev]" || pip install -e .; fi
+          pip install pytest ruff
+      - name: Lint
+        run: ruff check --output-format=github .
+      - name: Test
+        run: |
+          # exit code 5 = no tests collected yet; don't fail on that
+          pytest || [ $? -eq 5 ]
+
+  go:
+    needs: detect
+    if: needs.detect.outputs.go != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        dir: ${{ fromJSON(needs.detect.outputs.go) }}
+    name: go (${{ matrix.dir }})
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ${{ matrix.dir }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: ${{ matrix.dir }}/go.mod
+          cache-dependency-path: ${{ matrix.dir }}/go.sum
+      - run: go vet ./...
+      - run: go build ./...
+      - run: go test ./...
+
+  # Single stable check to mark as "required" in branch protection,
+  # whatever stacks exist.
+  ci-ok:
+    if: always()
+    needs: [detect, node, python, go]
+    runs-on: ubuntu-latest
+    steps:
+      - name: All jobs passed or were skipped
+        run: |
+          echo '${{ toJSON(needs) }}' | jq -e 'all(.[]; .result == "success" or .result == "skipped")'
