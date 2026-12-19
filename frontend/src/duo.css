@@ -209,6 +209,7 @@ body {
 .ma-choices { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; }
 .ma-choices .duo-choice { flex: 0 1 160px; justify-content: center; text-align: center; }
 .ma-gap { margin-top: 12px; }
+.ma-quiz__lock { border: 0; padding: 0; margin: 0; min-width: 0; }
 .ma-hint { margin: -12px 0 16px; }
 .ma-interest { display: flex; flex-direction: column; align-items: center; gap: 8px; width: 100%; }
 .ma-interest__icon { font-size: 48px; line-height: 1; }
