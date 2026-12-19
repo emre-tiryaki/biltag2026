@@ -60,6 +60,23 @@ export async function openDay({ db, childId, familyId, today, date }) {
   return dayView(await plans.findDay(db, childId, date));
 }
 
+// After the current activity is rated, swaps in another one of the day's domain not done that day.
+export async function nextActivity({ db, childId, familyId, today, date }) {
+  const child = await childInFamily(db, childId, familyId);
+  if (date > today) throw badRequest('Future days cannot be opened');
+  const day = await plans.findDay(db, childId, date);
+  if (!day) throw notFound('No plan for this day');
+  if (!day.feedback) throw conflict('Rate the current activity first');
+
+  const activityId = await plans.pickActivity(db, {
+    childId, age: ageOn(child.birthDate, today), domain: day.domain, difficulty: day.difficulty,
+    exclude: [day.activity.id, ...day.earlier.map((a) => a.id)],
+  });
+  if (!activityId) throw noSuitableActivity();
+  await plans.nextActivity(db, { planId: day.planId, date, currentId: day.activity.id, activityId });
+  return dayView(await plans.findDay(db, childId, date));
+}
+
 export async function saveFeedback({ db, childId, familyId, date, feedback }) {
   await childInFamily(db, childId, familyId);
   if (!(await plans.setFeedback(db, { childId, date, feedback }))) {
