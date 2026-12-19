@@ -1,7 +1,8 @@
 import { withTransaction } from '../../db/transaction.js';
-import { badRequest, notFound } from '../../shared/errors.js';
+import { badRequest, conflict, notFound } from '../../shared/errors.js';
 import { childTooCloseInAge, invalidChildAge, invalidParentAge } from '../../shared/family-rules.js';
 import { replaceInterests as replaceParentInterests } from '../auth/repository.js';
+import { createParent, hashPassword } from '../auth/service.js';
 import { replaceInterests as replaceChildInterests } from '../children/repository.js';
 import { childProfile } from '../children/service.js';
 import * as profiles from './repository.js';
@@ -15,7 +16,10 @@ async function getParent(q, userId) {
 
 export async function getProfile(db, userId) {
   const { familyId, parent } = await getParent(db, userId);
-  return { parent, children: await profiles.listChildren(db, familyId) };
+  const [partner, children] = await Promise.all([
+    profiles.findPartner(db, familyId, userId), profiles.listChildren(db, familyId),
+  ]);
+  return { parent, partner, children };
 }
 
 async function editProfile(db, userId, edit) {
@@ -49,6 +53,25 @@ export async function saveParent(db, userId, changes, today) {
     await profiles.updateParent(tx, userId, updated);
     if (changes.interests !== undefined) await replaceParentInterests(tx, userId, changes.interests);
     return updated;
+  });
+}
+
+// Adds the second parent to a family registered without one.
+export async function addPartner(db, userId, partner, today) {
+  if (invalidParentAge(partner.birthDate, today)) throw badRequest('Parent age out of range');
+  // hash before taking a pool connection: bcrypt is slow
+  const passwordHash = await hashPassword(partner.password);
+  return editProfile(db, userId, async (tx, familyId) => {
+    if ((await profiles.listParentBirthDates(tx, familyId)).length > 1) throw conflict('Family already has two parents');
+    const children = await profiles.listChildren(tx, familyId);
+    if (children.some((child) => childTooCloseInAge(child.birthDate, partner.birthDate))) {
+      throw badRequest('Child too close in age to a parent');
+    }
+    const { parent } = await getParent(tx, userId);
+    const role = { anne: 'baba', baba: 'anne' }[parent.role] ?? null;
+    const id = await createParent(tx, partner, { passwordHash, role, materials: [], familyId });
+    if (!id) throw conflict('Email already registered');
+    return { email: partner.email.toLowerCase(), firstName: partner.firstName.trim(), lastName: partner.lastName.trim(), role };
   });
 }
 

@@ -59,6 +59,9 @@ export function fakeDb() {
           birthDate: user.birth_date, role: user.role,
           interests: t.userInterests.filter((row) => row.user_id === user.id).map((row) => row.interest_id),
         }] };
+      } else if (sql.startsWith('SELECT email, first_name')) {
+        return { rows: t.users.filter((row) => (row.id === params[0] || row.family_id === params[0]) && row.id !== params[1])
+          .map((row) => ({ email: row.email, firstName: row.first_name, lastName: row.last_name, role: row.role })) };
       } else if (sql.startsWith('SELECT id FROM users')) {
         const user = t.users.find((row) => row.id === params[0]);
         return { rows: user ? [{ id: user.family_id ?? user.id }] : [] };

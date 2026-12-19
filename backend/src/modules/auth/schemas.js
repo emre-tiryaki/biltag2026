@@ -13,6 +13,14 @@ export const parentProfileFields = {
   birthDate: date,
 };
 
+// second parent: own login, same children; also added later from the profile page
+export const partnerInput = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['email', 'password', 'firstName', 'lastName', 'birthDate', 'interests'],
+  properties: { email, password, firstName: name, lastName: name, birthDate: date, interests: interestIds },
+};
+
 export const registration = {
   body: {
     type: 'object',
@@ -24,12 +32,7 @@ export const registration = {
       ...parentProfileFields,
       dailyMinutes: { type: 'integer', minimum: 0, maximum: 1440 },
       // optional second parent who logs in separately but sees the same children
-      partner: {
-        type: 'object',
-        additionalProperties: false,
-        required: ['email', 'password', 'firstName', 'lastName', 'birthDate', 'interests'],
-        properties: { email, password, firstName: name, lastName: name, birthDate: date, interests: interestIds },
-      },
+      partner: partnerInput,
       materials: { type: 'array', maxItems: 30, uniqueItems: true, items: { type: 'string', minLength: 1, maxLength: 50 } },
       children: { type: 'array', minItems: 1, maxItems: 10, items: childInput },
     },

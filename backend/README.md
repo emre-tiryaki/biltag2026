@@ -51,7 +51,8 @@ PostgreSQL'de tutulan oturum kaydı, çıkışın tüm backend örneklerinde ge�
 
 Profil istekleri oturum belirteci gerektirir. Aile üyeliği veritabanından alınır ve yanıtlar önbelleğe alınmaz.
 
-- `GET /api/profile` giriş yapan ebeveyni ve ailesinin çocuklarını düzenleme alanlarıyla birlikte döndürür.
+- `GET /api/profile` giriş yapan ebeveyni, ailedeki diğer ebeveyni (`partner`: `email`, `firstName`, `lastName`, `role` ya da `null`) ve ailenin çocuklarını düzenleme alanlarıyla birlikte döndürür.
+- `POST /api/profile/partner` tek ebeveynle kayıt olmuş aileye kayıttaki `partner` alanlarıyla (`email`, `password`, `firstName`, `lastName`, `birthDate`, `interests`) ikinci ebeveyni ekler ve `201` ile `partner` bilgisini döndürür. Rolü giriş yapan ebeveynin karşıtıdır. Ailede zaten iki ebeveyn varsa veya e-posta kayıtlıysa `409` döner.
 - `PATCH /api/profile` giriş yapan ebeveynin `firstName`, `lastName`, `birthDate`, `role` ve `interests` alanlarını günceller ve ebeveyn bilgilerini döndürür.
 - `PATCH /api/profile/children/:id` aileye ait çocuğun `name`, `gender`, `birthDate`, `school`, `disability` ve `interests` alanlarını günceller ve `GET /api/children` ile aynı biçimde bir çocuk özeti döndürür. Aile dışındaki çocuklar için `404` döner.
 

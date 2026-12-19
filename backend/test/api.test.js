@@ -294,6 +294,37 @@ test('parents can edit their own profile and their shared children', async (t) =
   assert.equal((await request('PATCH', childUrl, { name: 'Ada' }, other)).statusCode, 404);
 });
 
+test('a parent registered alone can add the other parent from the profile', async (t) => {
+  const db = fakeDb();
+  const app = buildApp({ db, jwtSecret: 'test-secret', now: () => new Date('2026-12-19T12:00:00Z') });
+  t.after(() => app.close());
+  const request = (method, url, payload, cookie) => app.inject({
+    method, url, payload, headers: { ...apiHeaders, ...(cookie && { cookie }) },
+  });
+  const owner = sessionCookie(await request('POST', '/api/register', signup));
+  assert.equal((await request('GET', '/api/profile', undefined, owner)).json().partner, null);
+  const add = (patch) => request('POST', '/api/profile/partner', { ...baba, ...patch }, owner);
+
+  assert.equal((await request('POST', '/api/profile/partner', baba)).statusCode, 401);
+  assert.equal((await add({ birthDate: '2010-01-01' })).statusCode, 400);
+  assert.equal((await add({ email: signup.email })).statusCode, 409);
+  assert.equal((await add({ interests: [99] })).statusCode, 400);
+  assert.equal(db.tables.users.length, 1);
+
+  const added = await add();
+  assert.equal(added.statusCode, 201);
+  const partner = { email: 'baba@b.com', firstName: 'Mehmet', lastName: 'Yılmaz', role: 'baba' };
+  assert.deepEqual(added.json(), partner);
+  assert.deepEqual((await request('GET', '/api/profile', undefined, owner)).json().partner, partner);
+  assert.equal((await add({ email: 'third@b.com' })).statusCode, 409);
+
+  const login = await request('POST', '/api/login', baba);
+  assert.equal(login.statusCode, 200);
+  const shared = (await request('GET', '/api/profile', undefined, sessionCookie(login))).json();
+  assert.equal(shared.partner.email, 'a@b.com');
+  assert.equal(shared.children.length, signup.children.length);
+});
+
 test('profile patches preserve missing fields on legacy accounts and children', async (t) => {
   const db = fakeDb();
   const app = buildApp({ db, jwtSecret: 'test-secret', now: () => new Date('2026-12-19T12:00:00Z') });
