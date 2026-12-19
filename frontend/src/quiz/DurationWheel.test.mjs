@@ -28,4 +28,14 @@ test('daily duration wheel', async (t) => {
     assert.match(html, /aria-selected="true"[^>]*><span>00<\/span>/);
     assert.equal((html.match(/role="option"/g) ?? []).length, 1);
   });
+
+  await t.test('distinguishes an unanswered hour from zero and includes the 24-hour limit', () => {
+    const props = { label: 'Saat', max: 24 };
+    const unanswered = render({ ...props, value: '' });
+    const zero = render({ ...props, value: '0' });
+    assert.match(unanswered, /aria-selected="true" aria-label="Seçilmedi"/);
+    assert.match(zero, /aria-selected="true"[^>]*><span>00<\/span>/);
+    assert.match(zero, /<span>24<\/span>/);
+    assert.doesNotMatch(zero, /<span>25<\/span>/);
+  });
 });
