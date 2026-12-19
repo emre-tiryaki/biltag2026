@@ -1,0 +1,181 @@
+/* Duolingo-style design tokens + components (design language only, no brand assets). */
+:root {
+  /* greens */
+  --duo-green: #58cc02;        /* feather green: primary, correct */
+  --duo-green-shadow: #58a700; /* lip / pressed / correct text */
+  --duo-green-light: #89e219;
+  --duo-green-bg: #d7ffb8;     /* correct feedback background */
+  /* blues */
+  --duo-blue: #1cb0f6;         /* macaw: secondary, focus, links */
+  --duo-blue-shadow: #1899d6;
+  --duo-blue-light: #84d8ff;
+  --duo-blue-bg: #ddf4ff;      /* selected/active background */
+  --duo-blue-dark: #2b70c9;    /* humpback */
+  /* accents */
+  --duo-red: #ff4b4b;          /* cardinal: error, hearts */
+  --duo-red-shadow: #ea2b2b;
+  --duo-red-bg: #ffdfe0;
+  --duo-orange: #ff9600;       /* fox: streak */
+  --duo-orange-shadow: #cd7900;
+  --duo-gold: #ffc800;         /* bee: xp, rewards */
+  --duo-gold-shadow: #e5a400;
+  --duo-purple: #ce82ff;       /* beetle: premium */
+  --duo-purple-shadow: #a568cc;
+  /* neutrals */
+  --duo-text: #4b4b4b;         /* eel */
+  --duo-text-muted: #777777;   /* wolf */
+  --duo-disabled: #afafaf;     /* hare */
+  --duo-border: #e5e5e5;       /* swan */
+  --duo-surface: #f7f7f7;      /* polar */
+  --duo-bg: #ffffff;           /* snow */
+
+  --duo-font: 'Nunito', 'DIN Next Rounded', system-ui, sans-serif;
+  --duo-radius: 16px;
+  --duo-radius-sm: 12px;
+  --duo-lip: 4px;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  font-family: var(--duo-font);
+  font-weight: 700;
+  font-size: 17px;
+  line-height: 1.4;
+  color: var(--duo-text);
+  background: var(--duo-bg);
+  -webkit-font-smoothing: antialiased;
+}
+
+.duo-title { font-size: 32px; font-weight: 800; line-height: 1.2; margin: 0 0 24px; color: var(--duo-text); }
+.duo-muted { color: var(--duo-text-muted); }
+.duo-link {
+  color: var(--duo-blue); font-weight: 800; text-transform: uppercase; letter-spacing: .8px;
+  font-size: 15px; background: none; border: 0; cursor: pointer; font-family: inherit;
+}
+
+/* ---------- buttons ---------- */
+.duo-btn {
+  --bg: var(--duo-bg); --fg: var(--duo-blue); --shadow: var(--duo-border); --border: var(--duo-border);
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  min-height: 50px; padding: 12px 24px;
+  font: 800 15px/1 var(--duo-font); letter-spacing: .8px; text-transform: uppercase;
+  color: var(--fg); background: var(--bg);
+  border: 2px solid var(--border); border-radius: var(--duo-radius);
+  box-shadow: 0 var(--duo-lip) 0 var(--shadow);
+  cursor: pointer; user-select: none;
+  transition: filter .1s, transform .05s, box-shadow .05s;
+  margin-bottom: var(--duo-lip); /* keeps layout stable when pressed */
+}
+.duo-btn:hover:not(:disabled) { filter: brightness(1.05); }
+.duo-btn:active:not(:disabled) { transform: translateY(var(--duo-lip)); box-shadow: none; }
+.duo-btn:focus-visible { outline: 3px solid var(--duo-blue-light); outline-offset: 2px; }
+.duo-btn--block { width: 100%; }
+
+.duo-btn--primary   { --bg: var(--duo-green);  --fg: #fff; --shadow: var(--duo-green-shadow);  --border: var(--duo-green); }
+.duo-btn--secondary { --bg: var(--duo-blue);   --fg: #fff; --shadow: var(--duo-blue-shadow);   --border: var(--duo-blue); }
+.duo-btn--danger    { --bg: var(--duo-red);    --fg: #fff; --shadow: var(--duo-red-shadow);    --border: var(--duo-red); }
+.duo-btn--gold      { --bg: var(--duo-gold);   --fg: #fff; --shadow: var(--duo-gold-shadow);   --border: var(--duo-gold); }
+.duo-btn--ghost     { --bg: var(--duo-bg);     --fg: var(--duo-blue); --shadow: var(--duo-border); --border: var(--duo-border); }
+.duo-btn--ghost:hover:not(:disabled) { filter: none; background: var(--duo-surface); }
+
+.duo-btn:disabled {
+  --bg: var(--duo-border); --fg: var(--duo-disabled); --shadow: transparent; --border: var(--duo-border);
+  cursor: default; box-shadow: none; transform: none;
+}
+
+/* ---------- inputs ---------- */
+.duo-input {
+  width: 100%; min-height: 50px; padding: 12px 16px;
+  font: 700 17px var(--duo-font); color: var(--duo-text);
+  background: var(--duo-surface); border: 2px solid var(--duo-border); border-radius: var(--duo-radius-sm);
+  outline: none; transition: border-color .15s;
+}
+.duo-input::placeholder { color: var(--duo-disabled); }
+.duo-input:focus { border-color: var(--duo-blue); background: var(--duo-bg); }
+.duo-input--error { border-color: var(--duo-red); }
+.duo-field { display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px; }
+.duo-error { color: var(--duo-red); font-weight: 800; font-size: 15px; }
+
+/* ---------- cards & choices ---------- */
+.duo-card {
+  background: var(--duo-bg); border: 2px solid var(--duo-border);
+  border-radius: var(--duo-radius); padding: 24px;
+}
+
+.duo-choice {
+  display: flex; align-items: center; gap: 12px; width: 100%; padding: 16px;
+  font: 700 17px var(--duo-font); color: var(--duo-text); text-align: left;
+  background: var(--duo-bg); border: 2px solid var(--duo-border); border-radius: var(--duo-radius-sm);
+  box-shadow: 0 var(--duo-lip) 0 var(--duo-border); margin-bottom: var(--duo-lip);
+  cursor: pointer; transition: transform .05s, box-shadow .05s, background .1s;
+}
+.duo-choice:hover { background: var(--duo-surface); }
+.duo-choice:active { transform: translateY(var(--duo-lip)); box-shadow: none; }
+.duo-choice--selected { background: var(--duo-blue-bg); border-color: var(--duo-blue-light); color: var(--duo-blue-shadow); box-shadow: 0 var(--duo-lip) 0 var(--duo-blue-light); }
+.duo-choice--correct  { background: var(--duo-green-bg); border-color: var(--duo-green-light); color: var(--duo-green-shadow); box-shadow: 0 var(--duo-lip) 0 var(--duo-green-light); }
+.duo-choice--wrong    { background: var(--duo-red-bg); border-color: var(--duo-red); color: var(--duo-red-shadow); box-shadow: 0 var(--duo-lip) 0 var(--duo-red); }
+
+/* ---------- progress ---------- */
+.duo-progress { flex: 1; height: 16px; background: var(--duo-border); border-radius: 999px; overflow: hidden; }
+.duo-progress__fill {
+  position: relative; height: 100%; background: var(--duo-green); border-radius: 999px;
+  transition: width .4s cubic-bezier(.3, 1.4, .5, 1);
+}
+.duo-progress__fill::after { /* glossy highlight stripe */
+  content: ''; position: absolute; left: 8px; right: 8px; top: 4px; height: 4px;
+  background: rgba(255, 255, 255, .3); border-radius: 999px;
+}
+
+/* ---------- stat chips ---------- */
+.duo-chip { display: inline-flex; align-items: center; gap: 6px; font-weight: 800; font-size: 17px; padding: 6px 10px; border-radius: var(--duo-radius-sm); }
+.duo-chip--streak { color: var(--duo-orange); }
+.duo-chip--xp     { color: var(--duo-gold); }
+.duo-chip--hearts { color: var(--duo-red); }
+.duo-chip--gems   { color: var(--duo-blue); }
+
+/* ---------- feedback footer ---------- */
+.duo-footer {
+  position: sticky; bottom: 0; border-top: 2px solid var(--duo-border); background: var(--duo-bg);
+  padding: 24px 16px;
+}
+.duo-footer__inner { max-width: 1000px; margin: 0 auto; display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.duo-feedback--correct { background: var(--duo-green-bg); border-top-color: transparent; color: var(--duo-green-shadow); }
+.duo-feedback--wrong   { background: var(--duo-red-bg); border-top-color: transparent; color: var(--duo-red-shadow); }
+.duo-feedback__title { font-size: 24px; font-weight: 800; margin: 0; }
+
+/* ---------- sidebar nav ---------- */
+.duo-sidebar { width: 256px; border-right: 2px solid var(--duo-border); padding: 24px 16px; display: flex; flex-direction: column; gap: 8px; }
+.duo-nav__item {
+  display: flex; align-items: center; gap: 16px; padding: 10px 16px;
+  font: 800 15px var(--duo-font); letter-spacing: .8px; text-transform: uppercase; color: var(--duo-text-muted);
+  border: 2px solid transparent; border-radius: var(--duo-radius-sm); text-decoration: none; cursor: pointer; background: none;
+}
+.duo-nav__item:hover { background: var(--duo-surface); }
+.duo-nav__item--active { background: var(--duo-blue-bg); border-color: var(--duo-blue-light); color: var(--duo-blue); }
+
+@media (max-width: 768px) {
+  .duo-sidebar {
+    position: fixed; bottom: 0; left: 0; right: 0; width: auto; flex-direction: row; justify-content: space-around;
+    border-right: 0; border-top: 2px solid var(--duo-border); padding: 8px; background: var(--duo-bg); z-index: 10;
+  }
+  .duo-nav__item span { display: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .duo-btn, .duo-choice, .duo-progress__fill { transition: none; }
+}
+
+/* ---------- minik adımlar: auth page ---------- */
+.ma-header {
+  display: flex; align-items: center; justify-content: space-between;
+  max-width: 1024px; margin: 0 auto; padding: 16px 24px;
+}
+.ma-brand { display: flex; align-items: center; gap: 8px; font-size: 28px; font-weight: 900; color: var(--duo-green); letter-spacing: -.5px; }
+.ma-brand img { height: 36px; }
+.ma-main { max-width: 480px; margin: 0 auto; padding: 48px 24px; text-align: center; }
+.ma-main form { display: flex; flex-direction: column; margin-bottom: 16px; }
+.ma-main .duo-error { margin: 0 0 16px; }
+.ma-hero { width: 180px; margin-bottom: 24px; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }

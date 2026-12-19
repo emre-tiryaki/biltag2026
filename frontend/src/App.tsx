@@ -1,5 +1,11 @@
 import { useEffect, useState, type FormEvent } from 'react';
 
+const errorText: Record<number, string> = {
+  400: 'E-postanı ve en az 8 karakterlik şifreni kontrol et.',
+  401: 'E-posta ya da şifre hatalı. Bir daha dene!',
+  409: 'Bu e-posta zaten kayıtlı. Giriş yapmayı dene?',
+};
+
 export default function App() {
   // shortcut: token in localStorage is readable by any XSS, move to httpOnly cookie before production
   const [token, setToken] = useState(() => localStorage.getItem('token'));
@@ -31,43 +37,78 @@ export default function App() {
       body: JSON.stringify({ email: form.get('email'), password: form.get('password') }),
     });
     const data = await res.json();
-    if (!res.ok) return setError(data.error ?? data.message ?? 'Hata');
+    if (!res.ok) return setError(errorText[res.status] ?? 'Bir şeyler ters gitti. Birazdan tekrar dener misin?');
     localStorage.setItem('token', data.token);
     setToken(data.token);
   }
 
-  if (token && me) {
-    return (
-      <main>
-        <p>Giriş yapıldı: {me}</p>
-        <button onClick={logout}>Çıkış</button>
-      </main>
-    );
-  }
+  const isLogin = mode === 'login';
+  const switchMode = (
+    <button className="duo-btn duo-btn--ghost" onClick={() => setMode(isLogin ? 'register' : 'login')}>
+      {isLogin ? 'Kayıt ol' : 'Giriş yap'}
+    </button>
+  );
 
   return (
-    <main>
-      <h1>{mode === 'login' ? 'Giriş' : 'Kayıt ol'}</h1>
-      <form onSubmit={submit}>
-        <label>
-          Email <input name="email" type="email" required autoComplete="email" />
-        </label>
-        <label>
-          Şifre{' '}
-          <input
-            name="password"
-            type="password"
-            required
-            minLength={8}
-            autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
-          />
-        </label>
-        <button type="submit">{mode === 'login' ? 'Giriş yap' : 'Kayıt ol'}</button>
-      </form>
-      {error && <p role="alert">{error}</p>}
-      <button onClick={() => setMode(mode === 'login' ? 'register' : 'login')}>
-        {mode === 'login' ? 'Hesabın yok mu? Kayıt ol' : 'Hesabın var mı? Giriş yap'}
-      </button>
-    </main>
+    <>
+      <header className="ma-header">
+        <div className="ma-brand">
+          <img src="/logo.svg" alt="" />
+          minik adımlar
+        </div>
+        {!(token && me) && switchMode}
+      </header>
+
+      {token && me ? (
+        <main className="ma-main">
+          <img className="ma-hero" src="/logo.svg" alt="" />
+          <h1 className="duo-title">Hoş geldin!</h1>
+          <p className="duo-muted">{me} olarak giriş yaptın. Bugün yeni bir minik adım atalım mı?</p>
+          <button className="duo-btn duo-btn--ghost duo-btn--block" onClick={logout}>
+            Çıkış yap
+          </button>
+        </main>
+      ) : (
+        <main className="ma-main">
+          <h1 className="duo-title">{isLogin ? 'Tekrar hoş geldin!' : 'Hadi başlayalım!'}</h1>
+          <form onSubmit={submit}>
+            <label className="duo-field">
+              <span className="sr-only">E-posta</span>
+              <input
+                className={`duo-input${error ? ' duo-input--error' : ''}`}
+                name="email"
+                type="email"
+                placeholder="E-posta"
+                required
+                autoComplete="email"
+              />
+            </label>
+            <label className="duo-field">
+              <span className="sr-only">Şifre</span>
+              <input
+                className={`duo-input${error ? ' duo-input--error' : ''}`}
+                name="password"
+                type="password"
+                placeholder={isLogin ? 'Şifre' : 'Şifre (en az 8 karakter)'}
+                required
+                minLength={8}
+                autoComplete={isLogin ? 'current-password' : 'new-password'}
+              />
+            </label>
+            {error && (
+              <p className="duo-error" role="alert">
+                {error}
+              </p>
+            )}
+            <button className="duo-btn duo-btn--primary duo-btn--block" type="submit">
+              {isLogin ? 'Giriş yap' : 'Hesap oluştur'}
+            </button>
+          </form>
+          <button className="duo-link" onClick={() => setMode(isLogin ? 'register' : 'login')}>
+            {isLogin ? 'Hesabın yok mu? Kayıt ol' : 'Zaten hesabın var mı? Giriş yap'}
+          </button>
+        </main>
+      )}
+    </>
   );
 }
