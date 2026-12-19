@@ -257,6 +257,9 @@ body {
 .ma-profile-fields .duo-input { min-width: 0; }
 .ma-profile-fields .duo-input:focus { border-color: var(--duo-blue-dark); }
 .ma-profile-fields .duo-input[readonly] { color: var(--duo-text); background: var(--duo-border); }
+.ma-profile-hint { margin: 0 0 16px; }
+.ma-profile-partner h2 { margin: 0 0 12px; font-size: 20px; font-weight: 800; }
+.ma-profile-partner p { margin: 0 0 4px; overflow-wrap: anywhere; }
 .ma-profile-names { display: grid; gap: 0 12px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .ma-profile-interests { min-width: 0; border: 0; margin: 24px 0; padding: 0; }
 .ma-profile-interests__options { grid-template-columns: repeat(auto-fit, minmax(min(100%, 144px), 1fr)); }
