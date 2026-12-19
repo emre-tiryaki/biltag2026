@@ -8,6 +8,8 @@ import * as users from './repository.js';
 
 const BCRYPT_ROUNDS = 10;
 const FK_VIOLATION = '23503'; // Postgres: an interest id that does not exist
+// compared against when the email is unknown, so response time does not reveal registered emails
+const DUMMY_HASH = bcrypt.hashSync('timing-dummy', BCRYPT_ROUNDS);
 
 // Returns the new user's id, or undefined when the email is taken.
 async function createParent(tx, parent, { passwordHash, role, materials, familyId, dailyMinutes = null }) {
@@ -73,7 +75,8 @@ export async function registerFamily(db, body, today, session) {
 export async function login(db, { email, password }, session) {
   const normalized = email.toLowerCase();
   const user = await users.findCredentials(db, normalized);
-  if (!user || !(await bcrypt.compare(password, user.passwordHash))) throw unauthorized('Invalid email or password');
+  const valid = await bcrypt.compare(password, user?.passwordHash ?? DUMMY_HASH);
+  if (!user || !valid) throw unauthorized('Invalid email or password');
   await users.insertSession(db, user.id, session);
   return normalized;
 }

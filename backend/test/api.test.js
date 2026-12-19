@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import bcrypt from 'bcryptjs';
 import { buildApp } from '../src/app.js';
 import { fakeDb } from './support/fake-db.js';
 
@@ -117,6 +118,14 @@ test('auth requests are limited per route and client IP before validation', asyn
   const me = await app.inject({ url: '/api/me', remoteAddress: clientIp });
   assert.equal(me.statusCode, 401);
   assert.equal(me.headers['x-ratelimit-limit'], undefined);
+});
+
+test('login runs bcrypt for unknown emails too', async (t) => {
+  const app = buildApp({ db: fakeDb(), jwtSecret: 'test-secret' });
+  const compare = t.mock.method(bcrypt, 'compare');
+  const res = await app.inject({ method: 'POST', url: '/api/login', headers: apiHeaders, payload: { email: 'nobody@b.com', password: 'password123' } });
+  assert.equal(res.statusCode, 401);
+  assert.equal(compare.mock.callCount(), 1);
 });
 
 test('register, login, me', async () => {
