@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 
-type Interest = { id: number; name: string };
+type Interest = { id: number; name: string; icon: string };
 // undefined = not answered yet; null = "gitmiyor" / "yok"
 type Child = { birthDate: string; school?: 'anaokulu' | 'ilkokul' | null; disability?: string | null; interests: number[] };
 type Step = { title: string; body: ReactNode; valid: boolean };
@@ -14,13 +14,17 @@ const SCHOOLS = [
   { value: 'anaokulu', label: '🧸 Anaokulu' },
   { value: 'ilkokul', label: '🎒 İlkokul' },
 ] as const;
+// keep in sync with DISABILITIES in backend/src/app.js
+const DISABILITIES = ['İşitme', 'Görme', 'Fiziksel', 'Otizm', 'Dikkat eksikliği', 'Öğrenme güçlüğü', 'Down sendromu', 'Diğer'];
+const MONTHS = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'];
+const MAX_CHILDREN = 10;
 const errorText: Record<number, string> = {
   400: 'Bilgilerden biri eksik ya da hatalı. Geri dönüp kontrol eder misin?',
   409: 'Bu e-posta zaten kayıtlı. Giriş yapmayı dene?',
 };
 
 const toggle = <T,>(list: T[], item: T) => (list.includes(item) ? list.filter((x) => x !== item) : [...list, item]);
-const today = new Date().toISOString().slice(0, 10);
+const today = new Date().toLocaleDateString('sv'); // local YYYY-MM-DD, not UTC
 
 export default function Register({ onToken, onClose }: { onToken: (t: string) => void; onClose: () => void }) {
   const [allInterests, setAllInterests] = useState<Interest[]>([]);
@@ -28,7 +32,7 @@ export default function Register({ onToken, onClose }: { onToken: (t: string) =>
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
   const [interests, setInterests] = useState<number[]>([]);
-  const [childCount, setChildCount] = useState<number>();
+  const [childCount, setChildCount] = useState('');
   const [children, setChildren] = useState<Child[]>([]);
   const [materials, setMaterials] = useState<string[]>([]);
   const [email, setEmail] = useState('');
@@ -44,10 +48,13 @@ export default function Register({ onToken, onClose }: { onToken: (t: string) =>
       .catch(() => setError('İlgi alanları yüklenemedi. Sayfayı yenilemeyi dene.'));
   }, []);
 
-  function pickChildCount(n: number) {
-    setChildCount(n);
-    setChildren((cs) => Array.from({ length: n }, (_, i) => cs[i] ?? { birthDate: '', interests: [] }));
+  function pickChildCount(value: string) {
+    setChildCount(value);
+    const n = Number(value);
+    if (Number.isInteger(n) && n >= 1 && n <= MAX_CHILDREN)
+      setChildren((cs) => Array.from({ length: n }, (_, i) => cs[i] ?? { birthDate: '', interests: [] }));
   }
+  const countValid = children.length > 0 && Number(childCount) === children.length;
   const setChild = (i: number, patch: Partial<Child>) =>
     setChildren((cs) => cs.map((c, j) => (j === i ? { ...c, ...patch } : c)));
 
@@ -55,7 +62,10 @@ export default function Register({ onToken, onClose }: { onToken: (t: string) =>
     <div className="ma-choices">
       {allInterests.map((it) => (
         <Choice key={it.id} selected={selected.includes(it.id)} onClick={() => onToggle(it.id)}>
-          {it.name}
+          <span className="ma-interest">
+            <span className="ma-interest__icon" aria-hidden="true">{it.icon}</span>
+            {it.name}
+          </span>
         </Choice>
       ))}
     </div>
@@ -66,19 +76,15 @@ export default function Register({ onToken, onClose }: { onToken: (t: string) =>
 
   const steps: Step[] = [
     {
-      title: 'Adın ne?',
-      valid: firstName.trim() !== '',
+      title: 'Adın ve soyadın ne?',
+      valid: firstName.trim() !== '' && lastName.trim() !== '',
       body: (
-        <input className="duo-input" aria-label="Ad" placeholder="Adın" autoFocus autoComplete="given-name" maxLength={50}
-          value={firstName} onChange={(e) => setFirstName(e.target.value)} />
-      ),
-    },
-    {
-      title: `Memnun olduk ${firstName.trim()}! Soyadın ne?`,
-      valid: lastName.trim() !== '',
-      body: (
-        <input className="duo-input" aria-label="Soyad" placeholder="Soyadın" autoFocus autoComplete="family-name" maxLength={50}
-          value={lastName} onChange={(e) => setLastName(e.target.value)} />
+        <>
+          <input className="duo-input" aria-label="Ad" placeholder="Adın" autoFocus autoComplete="given-name" maxLength={50}
+            value={firstName} onChange={(e) => setFirstName(e.target.value)} />
+          <input className="duo-input ma-gap" aria-label="Soyad" placeholder="Soyadın" autoComplete="family-name" maxLength={50}
+            value={lastName} onChange={(e) => setLastName(e.target.value)} />
+        </>
       ),
     },
     {
@@ -88,15 +94,16 @@ export default function Register({ onToken, onClose }: { onToken: (t: string) =>
     },
     {
       title: 'Kaç çocuğun var?',
-      valid: childCount !== undefined,
+      valid: countValid,
       body: (
-        <div className="ma-choices">
-          {[0, 1, 2, 3, 4, 5].map((n) => (
-            <Choice key={n} selected={childCount === n} onClick={() => pickChildCount(n)}>
-              {n === 0 ? 'Henüz yok' : n}
-            </Choice>
-          ))}
-        </div>
+        <>
+          <input className={`duo-input${childCount && !countValid ? ' duo-input--error' : ''}`} type="number" inputMode="numeric"
+            aria-label="Çocuk sayısı" placeholder="Örn. 2" min={1} max={MAX_CHILDREN} step={1} autoFocus
+            aria-invalid={!!childCount && !countValid} value={childCount}
+            onKeyDown={(e) => ['-', '+', '.', ',', 'e', 'E'].includes(e.key) && e.preventDefault()}
+            onChange={(e) => pickChildCount(e.target.value)} />
+          {childCount && !countValid && <span className="duo-error">1 ile {MAX_CHILDREN} arasında bir sayı yazar mısın?</span>}
+        </>
       ),
     },
     ...children.flatMap((c, i): Step[] => {
@@ -105,10 +112,7 @@ export default function Register({ onToken, onClose }: { onToken: (t: string) =>
         {
           title: `${who} doğum tarihi ne?`,
           valid: c.birthDate !== '' && c.birthDate <= today,
-          body: (
-            <input className="duo-input" type="date" aria-label="Doğum tarihi" max={today} autoFocus
-              value={c.birthDate} onChange={(e) => setChild(i, { birthDate: e.target.value })} />
-          ),
+          body: <Calendar value={c.birthDate} onChange={(birthDate) => setChild(i, { birthDate })} />,
         },
         {
           title: `${who} nelerden hoşlanır?`,
@@ -130,20 +134,15 @@ export default function Register({ onToken, onClose }: { onToken: (t: string) =>
         },
         {
           title: `${who} bir engel durumu var mı?`,
-          valid: c.disability === null || !!c.disability?.trim(),
+          valid: c.disability !== undefined,
           body: (
-            <>
-              <div className="ma-choices">
-                <Choice selected={c.disability === null} onClick={() => setChild(i, { disability: null })}>Yok</Choice>
-                <Choice selected={typeof c.disability === 'string'} onClick={() => setChild(i, { disability: c.disability ?? '' })}>
-                  Var
+            <div className="ma-choices">
+              {[null, ...DISABILITIES].map((d) => (
+                <Choice key={d ?? 'yok'} selected={c.disability === d} onClick={() => setChild(i, { disability: d })}>
+                  {d ?? 'Yok'}
                 </Choice>
-              </div>
-              {typeof c.disability === 'string' && (
-                <input className="duo-input ma-gap" aria-label="Engel durumu" placeholder="Kısaca yazar mısın? (ör. işitme)" autoFocus
-                  maxLength={200} value={c.disability} onChange={(e) => setChild(i, { disability: e.target.value })} />
-              )}
-            </>
+              ))}
+            </div>
           ),
         },
       ];
@@ -244,6 +243,58 @@ export default function Register({ onToken, onClose }: { onToken: (t: string) =>
         </div>
       </footer>
     </form>
+  );
+}
+
+const iso = (y: number, m: number, d: number) => `${y}-${String(m + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+
+function Calendar({ value, onChange }: { value: string; onChange: (date: string) => void }) {
+  const now = new Date();
+  const start = value ? new Date(`${value}T00:00`) : now;
+  const [year, setYear] = useState(start.getFullYear());
+  const [month, setMonth] = useState(start.getMonth());
+  const atMax = year === now.getFullYear() && month === now.getMonth();
+  const shift = (delta: number) => {
+    const d = new Date(year, month + delta, 1);
+    setYear(d.getFullYear());
+    setMonth(d.getMonth());
+  };
+  const offset = (new Date(year, month, 1).getDay() + 6) % 7; // Monday-first
+  const days = new Date(year, month + 1, 0).getDate();
+  const years = Array.from({ length: 19 }, (_, k) => now.getFullYear() - k);
+
+  return (
+    <div className="ma-cal duo-card">
+      <div className="ma-cal__head">
+        <button type="button" className="duo-btn duo-btn--ghost ma-cal__nav" aria-label="Önceki ay" onClick={() => shift(-1)}>‹</button>
+        <div className="ma-cal__title">
+          <select className="ma-cal__select" aria-label="Ay" value={month} onChange={(e) => setMonth(Number(e.target.value))}>
+            {MONTHS.map((m, k) => (
+              <option key={m} value={k} disabled={year === now.getFullYear() && k > now.getMonth()}>{m}</option>
+            ))}
+          </select>
+          <select className="ma-cal__select" aria-label="Yıl" value={year}
+            onChange={(e) => { const y = Number(e.target.value); setYear(y); if (y === now.getFullYear()) setMonth((m) => Math.min(m, now.getMonth())); }}>
+            {years.map((y) => <option key={y} value={y}>{y}</option>)}
+          </select>
+        </div>
+        <button type="button" className="duo-btn duo-btn--ghost ma-cal__nav" aria-label="Sonraki ay" disabled={atMax} onClick={() => shift(1)}>›</button>
+      </div>
+      <div className="ma-cal__grid">
+        {['Pt', 'Sa', 'Ça', 'Pe', 'Cu', 'Ct', 'Pz'].map((d) => <span key={d} className="ma-cal__dow">{d}</span>)}
+        {Array.from({ length: offset }, (_, k) => <span key={`x${k}`} />)}
+        {Array.from({ length: days }, (_, k) => {
+          const date = iso(year, month, k + 1);
+          const selected = date === value;
+          return (
+            <button key={date} type="button" className={`ma-cal__day${selected ? ' ma-cal__day--selected' : ''}${date === today ? ' ma-cal__day--today' : ''}`}
+              aria-pressed={selected} aria-label={`${k + 1} ${MONTHS[month]} ${year}`} disabled={date > today} onClick={() => onChange(date)}>
+              {k + 1}
+            </button>
+          );
+        })}
+      </div>
+    </div>
   );
 }
 
