@@ -15,6 +15,8 @@ CREATE TABLE IF NOT EXISTS users (
 ALTER TABLE users ADD COLUMN IF NOT EXISTS first_name TEXT;
 ALTER TABLE users ADD COLUMN IF NOT EXISTS last_name TEXT;
 ALTER TABLE users ADD COLUMN IF NOT EXISTS materials TEXT[] NOT NULL DEFAULT '{}';
+-- partner account in a family account: points at the owner whose children it shares
+ALTER TABLE users ADD COLUMN IF NOT EXISTS family_id INT REFERENCES users(id) ON DELETE CASCADE;
 
 CREATE TABLE IF NOT EXISTS interests (
   id SERIAL PRIMARY KEY,

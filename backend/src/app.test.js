@@ -18,10 +18,12 @@ function fakeDb() {
       else if (sql.startsWith('SELECT id, name, icon FROM interests')) return { rows: interests };
       else if (sql.startsWith('SELECT id, name, icon FROM materials')) return { rows: [{ id: 1, name: 'Top', icon: '⚽' }] };
       else if (sql.includes('INSERT INTO users')) {
-        const [email, password_hash, first_name, last_name, materials] = params;
+        const partner = sql.includes('family_id');
+        const [email, password_hash] = params;
         if (t.users.find((u) => u.email === email)) return { rows: [] };
         const id = t.users.length + 1;
-        t.users.push({ id, email, password_hash, first_name, last_name, materials });
+        const [first_name, last_name, materials] = partner ? [] : params.slice(2);
+        t.users.push({ id, email, password_hash, first_name, last_name, materials, family_id: partner ? params[2] : null });
         return { rows: [{ id }] };
       } else if (sql.startsWith('INSERT INTO user_interests')) {
         fkCheck(params[1]);
@@ -35,7 +37,7 @@ function fakeDb() {
         fkCheck(params[1]);
         t.childInterests.push(...params[1].map((interest_id) => ({ child_id: params[0], interest_id })));
       } else if (sql.startsWith('SELECT id, password_hash')) {
-        return { rows: t.users.filter((u) => u.email === params[0]) };
+        return { rows: t.users.filter((u) => u.email === params[0]).map((u) => ({ ...u, family_id: u.family_id ?? u.id })) };
       }
       return { rows: [] };
     },
@@ -87,7 +89,7 @@ test('register, login, me', async () => {
   assert.equal(login.statusCode, 200);
 
   const me = await app.inject({ url: '/api/me', headers: { authorization: `Bearer ${login.json().token}` } });
-  assert.deepEqual(me.json(), { email: 'a@b.com' });
+  assert.deepEqual(me.json(), { email: 'a@b.com', familyId: 1 });
 
   assert.equal((await app.inject({ url: '/api/me' })).statusCode, 401);
 });
@@ -132,6 +134,27 @@ test('register rejects bad onboarding data and rolls back', async () => {
   assert.equal(unknown.statusCode, 400);
   assert.equal(db.tables.users.length, 0);
   assert.equal(db.tables.children.length, 0);
+});
+
+test('family account: partner logs in and shares the owner family', async () => {
+  const db = fakeDb();
+  const app = buildApp({ db, jwtSecret: 'test-secret' });
+  const post = (partner, email = 'a@b.com') => app.inject({ method: 'POST', url: '/api/register', payload: { ...signup, email, partner } });
+
+  assert.equal((await post({ email: 'A@B.com', password: 'password456' })).statusCode, 400);
+  assert.equal((await post({ email: 'baba@b.com', password: '123' })).statusCode, 400);
+  assert.equal((await post({ email: 'Baba@b.com', password: 'password456' })).statusCode, 201);
+  assert.equal(db.tables.users[1].family_id, 1);
+  assert.equal(db.tables.children.length, 2);
+
+  const taken = await post({ email: 'baba@b.com', password: 'password456' }, 'yeni@b.com');
+  assert.equal(taken.statusCode, 409);
+  assert.equal(db.tables.users.length, 2);
+
+  const login = await app.inject({ method: 'POST', url: '/api/login', payload: { email: 'baba@b.com', password: 'password456' } });
+  assert.equal(login.statusCode, 200);
+  const me = await app.inject({ url: '/api/me', headers: { authorization: `Bearer ${login.json().token}` } });
+  assert.deepEqual(me.json(), { email: 'baba@b.com', familyId: 1 });
 });
 
 test('interests list', async () => {

@@ -31,7 +31,7 @@ const DEVELOPMENT_GOALS = [
 const MAX_CHILDREN = 10;
 const errorText: Record<number, string> = {
   400: 'Bilgilerden biri eksik ya da hatalı. Geri dönüp kontrol eder misin?',
-  409: 'Bu e-posta zaten kayıtlı. Giriş yapmayı dene?',
+  409: 'Bu e-posta (ya da eşinin e-postası) zaten kayıtlı. Başka bir adres dener misin?',
 };
 
 const toggle = <T,>(list: T[], item: T) => (list.includes(item) ? list.filter((x) => x !== item) : [...list, item]);
@@ -49,6 +49,11 @@ export default function Register({ onToken, onClose }: { onToken: (t: string) =>
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
+  // undefined = not answered yet
+  const [family, setFamily] = useState<boolean>();
+  const [partnerEmail, setPartnerEmail] = useState('');
+  const [partnerPassword, setPartnerPassword] = useState('');
+  const [partnerConfirm, setPartnerConfirm] = useState('');
 
   useEffect(() => {
     const load = (url: string) => fetch(url).then((r) => (r.ok ? r.json() : Promise.reject()));
@@ -87,6 +92,8 @@ export default function Register({ onToken, onClose }: { onToken: (t: string) =>
 
   const strength = passwordStrength(password);
   const mismatch = confirm !== '' && password !== confirm;
+  const partnerMismatch = partnerConfirm !== '' && partnerPassword !== partnerConfirm;
+  const sameEmail = partnerEmail !== '' && partnerEmail.trim().toLowerCase() === email.trim().toLowerCase();
 
   const steps: QuizStep[] = [
     {
@@ -219,6 +226,34 @@ export default function Register({ onToken, onClose }: { onToken: (t: string) =>
         </>
       ),
     },
+    {
+      title: 'Aile hesabı açmak ister misin?',
+      valid: family === false || (family === true && partnerEmail !== '' && !sameEmail && partnerPassword.length >= 8 && partnerPassword === partnerConfirm),
+      body: (
+        <>
+          <p className="duo-muted ma-hint">Eşin kendi e-postasıyla giriş yapar, aynı çocukları ve verileri görür.</p>
+          <div className="ma-choices" role="group" aria-label="Hesap türü">
+            <Choice selected={family === false} onClick={() => setFamily(false)}>👤 Sadece ben</Choice>
+            <Choice selected={family === true} onClick={() => setFamily(true)}>👨‍👩‍👧 Aile hesabı</Choice>
+          </div>
+          {family && (
+            <>
+              <input className={`duo-input ma-gap${sameEmail ? ' duo-input--error' : ''}`} type="email" aria-label="Eşinin e-postası"
+                placeholder="Eşinin e-postası" required autoComplete="off" aria-invalid={sameEmail}
+                value={partnerEmail} onChange={(e) => setPartnerEmail(e.target.value)} />
+              {sameEmail && <span className="duo-error">Eşin için farklı bir e-posta yazar mısın?</span>}
+              <input className="duo-input ma-gap" type="password" aria-label="Eşinin şifresi" placeholder="Eşinin şifresi (en az 8 karakter)"
+                required minLength={8} maxLength={72} autoComplete="new-password"
+                value={partnerPassword} onChange={(e) => setPartnerPassword(e.target.value)} />
+              <input className={`duo-input ma-gap${partnerMismatch ? ' duo-input--error' : ''}`} type="password"
+                aria-label="Eşinin şifresini doğrula" placeholder="Eşinin şifresini doğrula" required autoComplete="new-password"
+                aria-invalid={partnerMismatch} value={partnerConfirm} onChange={(e) => setPartnerConfirm(e.target.value)} />
+              {partnerMismatch && <span className="duo-error">Şifreler eşleşmiyor.</span>}
+            </>
+          )}
+        </>
+      ),
+    },
   ];
 
   async function finish() {
@@ -227,6 +262,7 @@ export default function Register({ onToken, onClose }: { onToken: (t: string) =>
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         email, password, firstName, lastName, interests, materials,
+        ...(family && { partner: { email: partnerEmail, password: partnerPassword } }),
         children: children.map((c) => ({ ...c, school: c.school ?? null, disability: c.disability ?? null })),
       }),
     });

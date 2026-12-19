@@ -69,6 +69,7 @@ Kayıt bir test (adım adım soru) şeklinde yapılır. Bütün cevaplar tek `PO
 | `first_name` | `TEXT` | — | Ad. API'de zorunlu, 1–50 karakter, baştaki/sondaki boşluk silinir. Kolon, bu alan eklenmeden önce açılmış hesaplar için `NULL` olabilir. |
 | `last_name` | `TEXT` | — | Soyad. `first_name` ile aynı kurallar. |
 | `materials` | `TEXT[]` | `NOT NULL`, varsayılan `'{}'` | Evde bulunan materyaller (ör. `Oyun hamuru`, `Yapboz`). Seçenekler `materials` tablosundan gelir; burada adları saklanır. En fazla 30 öğe, her biri en fazla 50 karakter. Boş olabilir. |
+| `family_id` | `INT` | FK `users(id)` `ON DELETE CASCADE` | Aile hesabında ikinci ebeveynin satırında dolu olur ve hesabı açan ebeveyni gösterir. Çocuklar hesabı açanın `id`'sine bağlıdır; ikinci ebeveyn aynı çocukları `family_id` üzerinden görür. Hesabı açan ebeveyn ve tek hesaplarda `NULL`. İkinci ebeveynin `first_name`, `last_name` alanları boş kalır. |
 | `created_at` | `TIMESTAMPTZ` | `NOT NULL`, varsayılan `now()` | Hesabın oluşturulduğu zaman (saat dilimi bilgisiyle). |
 
 **İndeksler:**
@@ -150,8 +151,8 @@ Birincil anahtar `(child_id, interest_id)`.
 | `GET /api/interests` | `SELECT id, name, icon FROM interests ORDER BY id` | Kimlik doğrulama gerektirmez; kayıt ekranı açılırken çağrılır. |
 | `GET /api/materials` | `SELECT id, name, icon FROM materials ORDER BY id` | Kimlik doğrulama gerektirmez; kayıt ekranı açılırken çağrılır. |
 | `POST /api/register` | Transaction içinde: `INSERT INTO users ... ON CONFLICT (email) DO NOTHING RETURNING id`, sonra `user_interests`, her çocuk için `children` ve `child_interests` insert'leri | E-posta zaten varsa `409`. Olmayan bir ilgi alanı id'si foreign key hatası verir (`23503`), transaction geri alınır ve API `400` döner. |
-| `POST /api/login` | `SELECT id, password_hash FROM users WHERE email = $1` | Hash `bcrypt.compare` ile doğrulanır. Hatalıysa `401`. |
-| `GET /api/me` | — | Veritabanına gitmez. Bilgiyi JWT'den okur. |
+| `POST /api/login` | `SELECT id, password_hash, COALESCE(family_id, id) AS family_id FROM users WHERE email = $1` | Hash `bcrypt.compare` ile doğrulanır. Hatalıysa `401`. Token içine `familyId` yazılır: çocuk verileri bu id ile okunmalıdır. |
+| `GET /api/me` | — | Veritabanına gitmez. `email` ve `familyId` bilgisini JWT'den okur. |
 
 `POST /api/register` gövdesi:
 
@@ -163,11 +164,14 @@ Birincil anahtar `(child_id, interest_id)`.
   "lastName": "Yılmaz",
   "interests": [1, 4],
   "materials": ["Oyun hamuru", "Yapboz"],
+  "partner": { "email": "mehmet@ornek.com", "password": "en-az-8-karakter" },
   "children": [
     { "name": "Can", "gender": "erkek", "birthDate": "2020-05-01", "school": "anaokulu", "disability": null, "interests": [2, 5], "developmentGoals": ["Bilişsel Gelişim", "Dil Gelişimi"] }
   ]
 }
 ```
+
+`partner` isteğe bağlıdır (aile hesabı). Gelirse aynı transaction içinde `family_id` hesabı açan kullanıcı olan ikinci bir `users` satırı eklenir. E-postası ana e-postayla aynıysa `400`, zaten kayıtlıysa `409` döner ve hiçbir satır kalmaz.
 
 ## Şema yönetimi
 
