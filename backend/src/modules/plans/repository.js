@@ -84,6 +84,20 @@ export async function findPlanCovering(q, childId, date) {
   return { id: plan.id, startDate: plan.start_date, days: rows.map(toDay) };
 }
 
+// Days of each child's plan covering `date`, and how many have a finished activity.
+export async function weekProgress(q, childIds, date) {
+  const { rows } = await q.query(
+    `SELECT p.child_id, count(*)::int AS total,
+       (count(*) FILTER (WHERE d.feedback IS NOT NULL OR EXISTS (
+         SELECT 1 FROM plan_day_activities x WHERE x.plan_id = d.plan_id AND x.date = d.date)))::int AS done
+     FROM weekly_plans p JOIN plan_days d ON d.plan_id = p.id
+     WHERE p.child_id = ANY($1::int[]) AND p.start_date <= $2::date AND p.start_date > $2::date - 7
+     GROUP BY p.child_id`,
+    [childIds, date],
+  );
+  return rows;
+}
+
 // Inserts the plan and its days unless one already starts that day (a concurrent request won).
 export async function insertPlan(q, { childId, startDate, days }) {
   const { rows } = await q.query(

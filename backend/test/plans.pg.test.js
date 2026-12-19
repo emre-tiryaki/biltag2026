@@ -319,6 +319,25 @@ test('more activities a day: same domain, never repeated that day, only after ra
   assert.equal(planned.feedback, 'uygun');
 });
 
+test('each child keeps its own weekly progress on the children list', { skip }, async () => {
+  setToday('2026-12-19');
+  const { owner, partner, ids: [a, b] } = await family([child({ developmentGoals: [LANG] }), child({ developmentGoals: [LANG] })]);
+  const progress = async (headers) => (await app.inject({ url: '/api/children', headers })).json().map((c) => c.weekProgress);
+  replyWith(days(...Array(7).fill([LANG, 3])));
+  await getPlan(owner, a);
+  await getPlan(owner, b);
+  assert.deepEqual(await progress(owner), [{ done: 0, total: 7 }, { done: 0, total: 7 }]);
+
+  await open(owner, a, '2026-12-19');
+  await rate(owner, a, '2026-12-19', 'uygun');
+  assert.deepEqual(await progress(partner), [{ done: 1, total: 7 }, { done: 0, total: 7 }], 'saved, and only for that child');
+  await next(owner, a, '2026-12-19');
+  assert.deepEqual((await progress(owner))[0], { done: 1, total: 7 }, 'a day with an earlier activity stays done');
+
+  setToday('2026-12-26');
+  assert.deepEqual(await progress(owner), [null, null], 'no plan covers the new week yet');
+});
+
 test('disability: only explicitly suitable activities, with the adaptation note', { skip }, async () => {
   setToday('2026-12-19');
   const { owner, ids: [id] } = await family([child({ name: 'Ela', disability: 'İşitme' })]);
