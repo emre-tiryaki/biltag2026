@@ -8,6 +8,10 @@ const name = { type: 'string', minLength: 1, maxLength: 50, pattern: '\\S' };
 const interestIds = { type: 'array', maxItems: 50, uniqueItems: true, items: { type: 'integer', minimum: 1 } };
 
 export const DISABILITIES = ['İşitme', 'Görme', 'Fiziksel', 'Otizm', 'Dikkat eksikliği', 'Öğrenme güçlüğü', 'Down sendromu', 'Diğer'];
+const DEVELOPMENT_GOALS = [
+  'Bilişsel Gelişim', 'Dil Gelişimi', 'İnce Motor Gelişimi', 'Kaba Motor Gelişimi',
+  'Sosyal ve Duygusal Gelişim', 'Öz Bakım Becerileri',
+];
 
 const credentials = {
   body: { type: 'object', required: ['email', 'password'], properties: { email, password } },
@@ -40,6 +44,7 @@ const registration = {
             school: { enum: [null, 'anaokulu', 'ilkokul'] },
             disability: { enum: [null, ...DISABILITIES] },
             interests: interestIds,
+            developmentGoals: { type: 'array', maxItems: DEVELOPMENT_GOALS.length, uniqueItems: true, items: { enum: DEVELOPMENT_GOALS } },
           },
         },
       },
@@ -75,8 +80,9 @@ export function buildApp({ db, jwtSecret, logger = false }) {
       await client.query('INSERT INTO user_interests (user_id, interest_id) SELECT $1, unnest($2::int[])', [userId, interests]);
       for (const c of children) {
         const child = await client.query(
-          'INSERT INTO children (user_id, name, gender, birth_date, school, disability) VALUES ($1, $2, $3, $4, $5, $6) RETURNING id',
-          [userId, c.name.trim(), c.gender, c.birthDate, c.school, c.disability],
+          `INSERT INTO children (user_id, name, gender, birth_date, school, disability, development_goals)
+           VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id`,
+          [userId, c.name.trim(), c.gender, c.birthDate, c.school, c.disability, c.developmentGoals ?? []],
         );
         await client.query('INSERT INTO child_interests (child_id, interest_id) SELECT $1, unnest($2::int[])', [
           child.rows[0].id,

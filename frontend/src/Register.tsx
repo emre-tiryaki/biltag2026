@@ -6,7 +6,7 @@ import { useQuiz, type QuizStep } from './quiz/useQuiz';
 
 type Interest = { id: number; name: string; icon: string };
 // undefined = not answered yet; null = "gitmiyor" / "yok"
-type Child = { name: string; gender?: 'kiz' | 'erkek'; birthDate: string; school?: 'anaokulu' | 'ilkokul' | null; disability?: string | null; interests: number[] };
+type Child = { name: string; gender?: 'kiz' | 'erkek'; birthDate: string; school?: 'anaokulu' | 'ilkokul' | null; disability?: string | null; interests: number[]; developmentGoals: string[] };
 
 const SCHOOLS = [
   { value: null, label: '🏠 Gitmiyor' },
@@ -19,6 +19,15 @@ const GENDERS = [
 ] as const;
 // keep in sync with DISABILITIES in backend/src/app.js
 const DISABILITIES = ['İşitme', 'Görme', 'Fiziksel', 'Otizm', 'Dikkat eksikliği', 'Öğrenme güçlüğü', 'Down sendromu', 'Diğer'];
+// keep in sync with DEVELOPMENT_GOALS in backend/src/app.js
+const DEVELOPMENT_GOALS = [
+  { id: 1, name: 'Bilişsel Gelişim', icon: '🧠' },
+  { id: 2, name: 'Dil Gelişimi', icon: '💬' },
+  { id: 3, name: 'İnce Motor Gelişimi', icon: '✂️' },
+  { id: 4, name: 'Kaba Motor Gelişimi', icon: '⚽' },
+  { id: 5, name: 'Sosyal ve Duygusal Gelişim', icon: '🤝' },
+  { id: 6, name: 'Öz Bakım Becerileri', icon: '🪥' },
+];
 const MAX_CHILDREN = 10;
 const errorText: Record<number, string> = {
   400: 'Bilgilerden biri eksik ya da hatalı. Geri dönüp kontrol eder misin?',
@@ -55,7 +64,7 @@ export default function Register({ onToken, onClose }: { onToken: (t: string) =>
     setChildCount(value);
     const n = Number(value);
     if (Number.isInteger(n) && n >= 1 && n <= MAX_CHILDREN)
-      setChildren((cs) => Array.from({ length: n }, (_, i) => cs[i] ?? { name: '', birthDate: '', interests: [] }));
+      setChildren((cs) => Array.from({ length: n }, (_, i) => cs[i] ?? { name: '', birthDate: '', interests: [], developmentGoals: [] }));
   }
   const countValid = children.length > 0 && Number(childCount) === children.length;
   const setChild = (i: number, patch: Partial<Child>) =>
@@ -167,6 +176,12 @@ export default function Register({ onToken, onClose }: { onToken: (t: string) =>
               ))}
             </div>
           ),
+        },
+        {
+          title: `${who} için gelişim hedeflerin neler?`,
+          valid: true,
+          body: iconChoices(DEVELOPMENT_GOALS, (goal) => c.developmentGoals.includes(goal.name),
+            (goal) => setChild(i, { developmentGoals: toggle(c.developmentGoals, goal.name) })),
         },
       ];
     }),
