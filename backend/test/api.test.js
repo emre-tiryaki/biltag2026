@@ -238,7 +238,21 @@ test('registration and retakes persist completion and parent goals per child wit
   });
   assert.equal((await retake({})).statusCode, 401);
   const other = await register({ ...signup, email: 'other@example.com' });
-  assert.equal((await retake({ authorization: `Bearer ${other.json().token}` })).statusCode, 404);
+  assert.equal(other.statusCode, 201);
+  const otherHeaders = { authorization: `Bearer ${other.json().token}` };
+  assert.equal((await retake(otherHeaders)).statusCode, 404);
+  const otherProfiles = () => app.inject({ url: '/api/children', headers: otherHeaders });
+  const otherProfileResponse = await otherProfiles();
+  assert.equal(otherProfileResponse.statusCode, 200);
+  const [untested] = otherProfileResponse.json();
+  assert.equal(untested.assessmentCompleted, false);
+  const firstAssessment = await app.inject({
+    method: 'PUT', url: `/api/children/${untested.id}/development-assessment`, headers: otherHeaders,
+    payload: { answers: Array(12).fill(null), developmentGoals: [] },
+  });
+  assert.equal(firstAssessment.statusCode, 200);
+  assert.deepEqual(firstAssessment.json(), { ...untested, assessmentCompleted: true });
+  assert.deepEqual((await otherProfiles()).json()[0], firstAssessment.json());
   assert.equal((await retake(headers, Array(12).fill(false))).statusCode, 400);
   const partner = await app.inject({
     method: 'POST', url: '/api/login', payload: { email: baba.email, password: baba.password },
