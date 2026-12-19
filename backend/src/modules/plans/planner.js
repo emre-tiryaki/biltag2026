@@ -45,6 +45,14 @@ export function fallbackPlan({ allowed, targets }, feedback) {
   });
 }
 
+// The goal rule spelled out per case: with one goal and no repeats, the goal days are forced.
+function goalRule(allowed, targets) {
+  if (!targets.length) return 'Hedef seçilmemiş: alanları dengeli dağıt.';
+  if (targets.length === 1 && allowed.length > 1)
+    return `"${targets[0]}" 1., 3., 5. ve 7. günlerde olmalı (7 günün 4'ü); 2., 4. ve 6. günlere diğer alanlardan koy.`;
+  return `Her hedef en az bir kez yer almalı; hedef alanlarındaki günler toplamda en az ${MIN_GOAL_DAYS} olmalı.`;
+}
+
 // input: what Gemini may see about the child. Never add the name, birth date or disability.
 export function buildPrompt({ age, feedback }, { allowed, targets }) {
   return `Okul öncesi bir çocuğun ebeveyni için 7 günlük gelişim planı hazırla.
@@ -58,7 +66,7 @@ Son 14 gündeki ebeveyn geri bildirimleri (kolay / uygun / zor): ${JSON.stringif
 Kurallar:
 - Tam 7 gün olmalı.
 - Her gün yalnızca yukarıdaki alanlardan birini kullan.
-- Her hedef en az bir kez yer almalı; hedefler toplamda en az 4 gün olmalı (hedef yoksa bu kural yok).
+- ${goalRule(allowed, targets)}
 - Birden fazla alan varsa aynı alan iki gün üst üste gelmemeli.
 - Zorluk 1, 2 veya 3 olmalı. "kolay" geri bildirimi alan alanlarda zorluğu artır, "zor" alanlarda azalt.
 - Gerekçe ebeveyne gösterilecek, en fazla bir cümlelik Türkçe metin olmalı.

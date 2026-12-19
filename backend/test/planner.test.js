@@ -80,6 +80,8 @@ test('buildPrompt lists the allowed domains, goals, age and feedback', () => {
   const rules = { allowed: [COG, LANG], targets: [LANG] };
   const prompt = buildPrompt({ age: 4, feedback: [{ date: '2026-12-10', domain: LANG, difficulty: 2, feedback: 'zor' }] }, rules);
   for (const text of [COG, LANG, '4', 'zor', '"days"']) assert.ok(prompt.includes(text), text);
+  // one goal: the only valid layout is spelled out
+  assert.match(prompt, /"Dil Gelişimi" 1\., 3\., 5\. ve 7\. günlerde/);
 });
 
 const rules = { allowed: [COG, LANG, GROSS], targets: [LANG] };
