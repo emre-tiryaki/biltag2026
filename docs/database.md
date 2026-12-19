@@ -90,7 +90,7 @@ Kayıt bir test (adım adım soru) şeklinde yapılır. Bütün cevaplar tek `PO
 | `name` | `TEXT` | `UNIQUE`, `NOT NULL` | Ekranda görünen ad (ör. `Müzik`). |
 | `icon` | `TEXT` | `NOT NULL`, varsayılan `'⭐'` | Emoji ikon (ör. `🎵`). Kayıt ekranında seçim kartında büyük gösterilir, adı altında yazar. |
 
-Başlangıç verisi `backend/src/server.js` içinde `INSERT ... ON CONFLICT (name) DO UPDATE SET icon = EXCLUDED.icon` ile her açılışta eklenir; var olan satırların ikonu da güncellenir. Yeni ilgi alanı eklemek için listeye ad ve ikonla bir satır eklemek yeterlidir. Var olan satırı silmek, onu seçmiş kullanıcılar yüzünden foreign key hatası verir.
+Başlangıç verisi `backend/src/db/migrations/001_initial_schema.sql` içinde `INSERT ... ON CONFLICT (name) DO UPDATE SET icon = EXCLUDED.icon` ile eklenir. Yeni ilgi alanı eklemek ya da ikon değiştirmek için aynı biçimde bir `INSERT ... ON CONFLICT` içeren yeni bir migration dosyası eklenir; uygulanmış migration dosyaları değiştirilmez. Var olan satırı silmek, onu seçmiş kullanıcılar yüzünden foreign key hatası verir.
 
 ### `materials`
 
@@ -102,7 +102,7 @@ Başlangıç verisi `backend/src/server.js` içinde `INSERT ... ON CONFLICT (nam
 | `name` | `TEXT` | `UNIQUE`, `NOT NULL` | Ekranda görünen ad (ör. `Yapboz`). Seçilen adlar `users.materials` dizisine yazılır. |
 | `icon` | `TEXT` | `NOT NULL` | Emoji ikon (ör. `🧩`). |
 
-Başlangıç verisi `interests` ile aynı şekilde `server.js` içinde eklenir ve ikonlar her açılışta güncellenir. `users.materials` bu tabloya foreign key ile bağlı değildir: bir materyalin adını değiştirmek eski kayıtları güncellemez. Kayıtta gönderilen her adın bu tabloda olması gerekir, yoksa API `400` döner.
+Başlangıç verisi `interests` ile aynı şekilde ilk migration içinde eklenir; değişiklik yeni bir migration ile yapılır. `users.materials` bu tabloya foreign key ile bağlı değildir: bir materyalin adını değiştirmek eski kayıtları güncellemez. Kayıtta gönderilen her adın bu tabloda olması gerekir, yoksa API `400` döner.
 
 ### `user_interests`
 
@@ -125,9 +125,9 @@ Birincil anahtar `(user_id, interest_id)`: aynı ilgi alanı bir kullanıcıya i
 | `user_id` | `INT` | `NOT NULL`, FK `users(id)` `ON DELETE CASCADE` | Ebeveyn. |
 | `name` | `TEXT` | — | Çocuğun adı. API'de zorunlu, `users.first_name` ile aynı kurallar. Kolon, bu alan eklenmeden önce yazılmış satırlar için `NULL` olabilir. |
 | `gender` | `TEXT` | `CHECK (gender IN ('kiz', 'erkek'))` | Cinsiyet. API'de zorunlu. Eski satırlar için `NULL` olabilir. |
-| `birth_date` | `DATE` | `NOT NULL` | Doğum tarihi (`YYYY-MM-DD`, API geçersiz günleri reddeder). Gelecekte olamaz, çocuk en fazla 18 yaşında olabilir ve her ebeveyn çocuktan en az 12 yaş büyük olmalıdır (`implausibleDates`, `backend/src/app.js`; frontend'de aynı kurallar `frontend/src/validation.ts`). Sunucu UTC'de çalıştığı için "bugün" bir gün ileri alınır. |
+| `birth_date` | `DATE` | `NOT NULL` | Doğum tarihi (`YYYY-MM-DD`, API geçersiz günleri reddeder). Gelecekte olamaz, çocuk en fazla 18 yaşında olabilir ve her ebeveyn çocuktan en az 12 yaş büyük olmalıdır (`implausibleDates`, `backend/src/shared/family-rules.js`; frontend'de aynı kurallar `frontend/src/validation.ts`). Sunucu UTC'de çalıştığı için "bugün" bir gün ileri alınır. |
 | `school` | `TEXT` | `CHECK (school IN ('anaokulu', 'ilkokul'))` | Gittiği okul. Okula gitmiyorsa `NULL`. |
-| `disability` | `TEXT` | — | Engel durumu. API yalnızca sabit seçenekleri kabul eder (`backend/src/app.js`, `DISABILITIES`: `İşitme`, `Görme`, `Fiziksel`, `Otizm`, `Dikkat eksikliği`, `Öğrenme güçlüğü`, `Down sendromu`, `Diğer`). Yoksa `NULL`. Bu kural eklenmeden önce yazılmış serbest metinler kolonda kalabilir. |
+| `disability` | `TEXT` | — | Engel durumu. API yalnızca sabit seçenekleri kabul eder (`backend/src/modules/children/schemas.js`, `DISABILITIES`: `İşitme`, `Görme`, `Fiziksel`, `Otizm`, `Dikkat eksikliği`, `Öğrenme güçlüğü`, `Down sendromu`, `Diğer`). Yoksa `NULL`. Bu kural eklenmeden önce yazılmış serbest metinler kolonda kalabilir. |
 | `development_goals` | `TEXT[]` | `NOT NULL`, varsayılan `'{}'` | Ebeveynin çocuk için onayladığı gelişim hedefleri. Boş dizi genel etkinlik programını getirir. |
 | `development_assessment` | `JSONB` | — | Son testin 12 cevabı, gelişim alanı puanları ve sistem önerileri. Testi henüz çözmemiş çocuklarda `NULL`. |
 
@@ -150,7 +150,7 @@ Test sonucu aynı çocuk satırına yazılır. Tekrar testte cevaplar, puanlar, 
 
 Birincil anahtar `(child_id, interest_id)`.
 
-## Kullanıldığı yerler (`backend/src/app.js`)
+## Kullanıldığı yerler (`backend/src/modules/*/repository.js`)
 
 | Endpoint | Sorgu | Not |
 |---|---|---|
@@ -192,10 +192,16 @@ Kayıt isteği 0–18 yaşındaki tüm çocuklar için `developmentAnswers` alan
 
 ## Şema yönetimi
 
-Migration aracı yok. Tablolar, backend her açıldığında `backend/src/server.js` içinde `CREATE TABLE IF NOT EXISTS` ile oluşturulur. Bu yüzden:
+Şema `backend/src/db/migrations/` altındaki numaralı SQL dosyalarıyla yönetilir (`backend/src/db/migrate.js`). Backend her açılışta:
 
-- Var olan tabloya yeni kolon eklemek `CREATE TABLE` ile olmaz; tablo zaten var olduğu için sorgu hiçbir şey yapmaz. `users.first_name`, `users.last_name`, `users.materials`, `interests.icon`, `children.name`, `children.gender`, `children.development_goals` ve `children.development_assessment` bu yüzden `ALTER TABLE ... ADD COLUMN IF NOT EXISTS` ile eklenir.
-- `server.js` içindeki nota göre tablolar çoğaldığında bir migration aracına geçilecek.
+- `schema_migrations` tablosunu oluşturur (yoksa) ve henüz uygulanmamış dosyaları ad sırasıyla çalıştırır.
+- Tüm bekleyen dosyaları tek transaction içinde uygular; biri hata verirse hiçbiri uygulanmaz ve backend açılmaz.
+- Aynı anda birden fazla backend açılırsa advisory lock sayesinde migration'ları yalnızca biri çalıştırır.
+
+Kurallar:
+
+- Şema değişikliği için yeni dosya ekle: `002_<kisa_aciklama>.sql`. Uygulanmış bir dosyayı asla değiştirme; değişiklik zaten uygulanmış veritabanlarına ulaşmaz.
+- `001_initial_schema.sql`, migration sistemi gelmeden önce her açılışta çalışan şemadır. Tüm ifadeleri idempotent olduğu için o dönemde oluşturulmuş veritabanları da bu dosyayı sorunsuz uygular.
 
 ## Veritabanına bağlanma
 

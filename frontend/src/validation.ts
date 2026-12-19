@@ -1,4 +1,4 @@
-// Mirrors the backend rules in backend/src/app.js (name pattern, implausibleDates): keep in sync.
+// Mirrors the backend rules in backend/src/shared/schemas.js (name pattern) and backend/src/shared/family-rules.js (implausibleDates): keep in sync.
 export const MIN_PARENT_AGE = 18;
 export const MAX_PARENT_AGE = 100;
 export const MAX_CHILD_AGE = 18;
