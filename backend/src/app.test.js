@@ -27,9 +27,9 @@ function fakeDb() {
         fkCheck(params[1]);
         t.userInterests.push(...params[1].map((interest_id) => ({ user_id: params[0], interest_id })));
       } else if (sql.startsWith('INSERT INTO children')) {
-        const [user_id, name, gender, birth_date, school, disability] = params;
+        const [user_id, name, gender, birth_date, school, disability, development_goals] = params;
         const id = t.children.length + 1;
-        t.children.push({ id, user_id, name, gender, birth_date, school, disability });
+        t.children.push({ id, user_id, name, gender, birth_date, school, disability, development_goals });
         return { rows: [{ id }] };
       } else if (sql.startsWith('INSERT INTO child_interests')) {
         fkCheck(params[1]);
@@ -67,6 +67,7 @@ test('register, login, me', async () => {
   const reg = await app.inject({ method: 'POST', url: '/api/register', payload: signup });
   assert.equal(reg.statusCode, 201);
   assert.equal(db.tables.users[0].first_name, 'Ayşe');
+  assert.deepEqual(db.tables.children.map((child) => child.development_goals), [[], []]);
   assert.equal(db.tables.children.length, 2);
   assert.equal(db.tables.children[1].disability, 'İşitme');
   assert.equal(db.tables.children[0].name, 'Can');
@@ -89,6 +90,29 @@ test('register, login, me', async () => {
   assert.deepEqual(me.json(), { email: 'a@b.com' });
 
   assert.equal((await app.inject({ url: '/api/me' })).statusCode, 401);
+});
+
+test('register validates and stores development goals for each child', async () => {
+  const db = fakeDb();
+  const app = buildApp({ db, jwtSecret: 'test-secret' });
+  const post = (firstGoals, secondGoals) => app.inject({
+    method: 'POST', url: '/api/register', payload: {
+      ...signup,
+      children: [
+        { ...signup.children[0], developmentGoals: firstGoals },
+        { ...signup.children[1], developmentGoals: secondGoals },
+      ],
+    },
+  });
+
+  assert.equal((await post(['Geçersiz hedef'])).statusCode, 400);
+  assert.equal((await post([], ['Dil Gelişimi', 'Dil Gelişimi'])).statusCode, 400);
+  assert.equal(db.tables.users.length, 0);
+
+  const firstGoals = ['Bilişsel Gelişim', 'Dil Gelişimi', 'İnce Motor Gelişimi'];
+  const secondGoals = ['Kaba Motor Gelişimi', 'Sosyal ve Duygusal Gelişim', 'Öz Bakım Becerileri'];
+  assert.equal((await post(firstGoals, secondGoals)).statusCode, 201);
+  assert.deepEqual(db.tables.children.map((child) => child.development_goals), [firstGoals, secondGoals]);
 });
 
 test('register rejects bad onboarding data and rolls back', async () => {

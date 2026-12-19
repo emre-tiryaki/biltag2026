@@ -45,6 +45,7 @@ erDiagram
         DATE birth_date "Doğum tarihi"
         TEXT school "anaokulu / ilkokul / NULL"
         TEXT disability "Engel durumu seçeneği, yoksa NULL"
+        TEXT_ARRAY development_goals "Çocuğun gelişim hedefleri"
     }
     child_interests {
         INT child_id PK,FK
@@ -123,6 +124,7 @@ Birincil anahtar `(user_id, interest_id)`: aynı ilgi alanı bir kullanıcıya i
 | `birth_date` | `DATE` | `NOT NULL` | Doğum tarihi (`YYYY-MM-DD`, API geçersiz günleri reddeder). |
 | `school` | `TEXT` | `CHECK (school IN ('anaokulu', 'ilkokul'))` | Gittiği okul. Okula gitmiyorsa `NULL`. |
 | `disability` | `TEXT` | — | Engel durumu. API yalnızca sabit seçenekleri kabul eder (`backend/src/app.js`, `DISABILITIES`: `İşitme`, `Görme`, `Fiziksel`, `Otizm`, `Dikkat eksikliği`, `Öğrenme güçlüğü`, `Down sendromu`, `Diğer`). Yoksa `NULL`. Bu kural eklenmeden önce yazılmış serbest metinler kolonda kalabilir. |
+| `development_goals` | `TEXT[]` | `NOT NULL`, varsayılan `'{}'` | Kayıtta bu çocuk için seçilen gelişim hedefleri. Altı seçenekten birden fazlası seçilebilir. Gönderilmezse boş dizi saklanır. |
 
 **İndeksler:**
 
@@ -162,7 +164,7 @@ Birincil anahtar `(child_id, interest_id)`.
   "interests": [1, 4],
   "materials": ["Oyun hamuru", "Yapboz"],
   "children": [
-    { "name": "Can", "gender": "erkek", "birthDate": "2020-05-01", "school": "anaokulu", "disability": null, "interests": [2, 5] }
+    { "name": "Can", "gender": "erkek", "birthDate": "2020-05-01", "school": "anaokulu", "disability": null, "interests": [2, 5], "developmentGoals": ["Bilişsel Gelişim", "Dil Gelişimi"] }
   ]
 }
 ```
@@ -171,7 +173,7 @@ Birincil anahtar `(child_id, interest_id)`.
 
 Migration aracı yok. Tablolar, backend her açıldığında `backend/src/server.js` içinde `CREATE TABLE IF NOT EXISTS` ile oluşturulur. Bu yüzden:
 
-- Var olan tabloya yeni kolon eklemek `CREATE TABLE` ile olmaz; tablo zaten var olduğu için sorgu hiçbir şey yapmaz. `users.first_name`, `users.last_name`, `users.materials`, `interests.icon`, `children.name` ve `children.gender` bu yüzden `ALTER TABLE ... ADD COLUMN IF NOT EXISTS` ile eklenir.
+- Var olan tabloya yeni kolon eklemek `CREATE TABLE` ile olmaz; tablo zaten var olduğu için sorgu hiçbir şey yapmaz. `users.first_name`, `users.last_name`, `users.materials`, `interests.icon`, `children.name`, `children.gender` ve `children.development_goals` bu yüzden `ALTER TABLE ... ADD COLUMN IF NOT EXISTS` ile eklenir.
 - `server.js` içindeki nota göre tablolar çoğaldığında bir migration aracına geçilecek.
 
 ## Veritabanına bağlanma
