@@ -183,12 +183,14 @@ body {
 .ma-hero { align-self: center; }
 .ma-main form { display: flex; flex-direction: column; margin-bottom: 16px; }
 .ma-main .duo-error { margin: 0 0 16px; }
+.ma-main .duo-field .duo-error { margin: 0; text-align: left; }
 .ma-hero { width: 180px; margin-bottom: 24px; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-.ma-brand, .ma-header .duo-btn { white-space: nowrap; }
+.ma-brand { white-space: nowrap; }
+.ma-strength { display: flex; align-items: center; gap: 12px; margin: -4px 0 16px; font-weight: 800; font-size: 15px; }
+.ma-strength .duo-progress { height: 12px; }
 @media (max-width: 480px) {
   .ma-header { padding: 16px; }
   .ma-brand { font-size: 22px; }
   .ma-brand img { height: 28px; }
-  .ma-header .duo-btn { padding: 12px 16px; }
 }

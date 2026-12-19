@@ -12,6 +12,8 @@ export default function App() {
   const [me, setMe] = useState<string | null>(null);
   const [mode, setMode] = useState<'login' | 'register'>('login');
   const [error, setError] = useState('');
+  const [password, setPassword] = useState('');
+  const [confirm, setConfirm] = useState('');
 
   useEffect(() => {
     if (!token) return;
@@ -30,6 +32,7 @@ export default function App() {
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setError('');
+    if (!isLogin && password !== confirm) return setError('Şifreler eşleşmiyor. Bir daha kontrol et!');
     const form = new FormData(e.currentTarget);
     const res = await fetch(`/api/${mode}`, {
       method: 'POST',
@@ -43,11 +46,8 @@ export default function App() {
   }
 
   const isLogin = mode === 'login';
-  const switchMode = (
-    <button className="duo-btn duo-btn--ghost" onClick={() => setMode(isLogin ? 'register' : 'login')}>
-      {isLogin ? 'Kayıt ol' : 'Giriş yap'}
-    </button>
-  );
+  const strength = passwordStrength(password);
+  const mismatch = confirm !== '' && password !== confirm;
 
   return (
     <>
@@ -56,7 +56,6 @@ export default function App() {
           <img src="/logo.svg" alt="" />
           minik adımlar
         </div>
-        {!(token && me) && switchMode}
       </header>
 
       {token && me ? (
@@ -93,8 +92,37 @@ export default function App() {
                 required
                 minLength={8}
                 autoComplete={isLogin ? 'current-password' : 'new-password'}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
               />
             </label>
+            {!isLogin && password && (
+              <div className="ma-strength" aria-live="polite">
+                <div className="duo-progress">
+                  <div
+                    className="duo-progress__fill"
+                    style={{ width: `${(strength.score / 5) * 100}%`, background: strength.color }}
+                  />
+                </div>
+                <span style={{ color: strength.color }}>{strength.label}</span>
+              </div>
+            )}
+            {!isLogin && (
+              <label className="duo-field">
+                <span className="sr-only">Şifreyi doğrula</span>
+                <input
+                  className={`duo-input${mismatch ? ' duo-input--error' : ''}`}
+                  type="password"
+                  placeholder="Şifreyi doğrula"
+                  required
+                  autoComplete="new-password"
+                  value={confirm}
+                  onChange={(e) => setConfirm(e.target.value)}
+                  aria-invalid={mismatch}
+                />
+                {mismatch && <span className="duo-error">Şifreler eşleşmiyor.</span>}
+              </label>
+            )}
             {error && (
               <p className="duo-error" role="alert">
                 {error}
@@ -111,4 +139,12 @@ export default function App() {
       )}
     </>
   );
+}
+
+// score 0-5: length 8+, length 12+, mixed case, digit, symbol
+function passwordStrength(pw: string) {
+  const score = [pw.length >= 8, pw.length >= 12, /[a-z]/.test(pw) && /[A-Z]/.test(pw), /\d/.test(pw), /[^A-Za-z0-9]/.test(pw)].filter(Boolean).length;
+  if (score <= 1) return { score, label: 'Zayıf', color: 'var(--duo-red)' };
+  if (score <= 3) return { score, label: 'Fena değil', color: 'var(--duo-orange)' };
+  return { score, label: 'Güçlü!', color: 'var(--duo-green)' };
 }
