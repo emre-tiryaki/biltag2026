@@ -29,6 +29,7 @@ test('register, login, me', async () => {
   assert.equal(db.tables.users[0].role, 'anne');
   assert.equal(db.tables.users[0].birth_date, '1990-03-15');
   assert.deepEqual(db.tables.children.map((child) => child.development_goals), [[], []]);
+  assert.deepEqual(db.tables.children.map((child) => child.assessment_completed), [false, false]);
   assert.equal(db.tables.children.length, 2);
   assert.equal(db.tables.children[1].disability, 'İşitme');
   assert.equal(db.tables.children[0].name, 'Can');
@@ -194,30 +195,16 @@ test('assessment preview distinguishes priority, recommendation and missing obse
   assert.deepEqual(response.json(), { recommendations: expectedRecommendations });
 });
 
-test('program preview uses only approved goals or all six areas when no goal is selected', async (t) => {
+test('the activity program preview route has been removed', async (t) => {
   const app = buildApp({ db: fakeDb(), jwtSecret: 'test-secret' });
   t.after(() => app.close());
-  const preview = (age, developmentGoals) => app.inject({
-    method: 'POST', url: '/api/development-program/preview', payload: { age, developmentGoals },
+  const response = await app.inject({
+    method: 'POST', url: '/api/development-program/preview', payload: { age: 5, developmentGoals: [] },
   });
-  assert.equal((await preview(-1, [])).statusCode, 400);
-  assert.equal((await preview(19, [])).statusCode, 400);
-  assert.equal((await preview(5, ['Geçersiz hedef'])).statusCode, 400);
-  const general = await preview(3, []);
-  assert.equal(general.statusCode, 200);
-  assert.equal(general.json().program.length, 6);
-  const selected = await preview(6, ['Dil Gelişimi']);
-  assert.equal(selected.statusCode, 200);
-  assert.deepEqual(selected.json().program.map(({ goal }) => goal), ['Dil Gelişimi']);
-  assert.notEqual(selected.json().program[0].instructions, general.json().program.find(({ goal }) => goal === 'Dil Gelişimi').instructions);
-  for (const age of [0, 2, 7, 11, 12, 18]) {
-    const response = await preview(age, []);
-    assert.equal(response.statusCode, 200, `program for age ${age}`);
-    assert.equal(response.json().program.length, 6);
-  }
+  assert.equal(response.statusCode, 404);
 });
 
-test('registration and retakes persist answers, scores and parent goals per child', async (t) => {
+test('registration and retakes persist completion and parent goals per child without assessment results', async (t) => {
   const db = fakeDb();
   const app = buildApp({ db, jwtSecret: 'test-secret', now: () => new Date('2026-12-19T12:00:00Z') });
   t.after(() => app.close());
@@ -231,27 +218,19 @@ test('registration and retakes persist answers, scores and parent goals per chil
   assert.equal(registration.statusCode, 201);
   const headers = { authorization: `Bearer ${registration.json().token}` };
   const [first, second] = db.tables.children;
-  assert.deepEqual(first.development_assessment, {
-    answers: assessmentAnswers,
-    scores: {
-      'Bilişsel Gelişim': 3, 'Dil Gelişimi': 2, 'İnce Motor Gelişimi': null,
-      'Kaba Motor Gelişimi': 1, 'Sosyal ve Duygusal Gelişim': null, 'Öz Bakım Becerileri': null,
-    },
-    recommendations: expectedRecommendations,
-  });
+  assert.ok(!Object.hasOwn(first, 'development_assessment'));
   assert.deepEqual(first.development_goals, [selectedGoal]);
-  assert.deepEqual(second.development_assessment.answers, Array(12).fill(0));
+  assert.deepEqual(second.development_goals, []);
   const profiles = () => app.inject({ url: '/api/children', headers });
   const profileResponse = await profiles();
   assert.equal(profileResponse.statusCode, 200);
   const [older, younger] = profileResponse.json();
-  assert.deepEqual(older.program.map((activity) => activity.goal), [selectedGoal]);
-  assert.equal(younger.program.length, 6);
-  assert.notEqual(older.program[0].instructions, younger.program.find((activity) => activity.goal === selectedGoal).instructions);
-  assert.equal(older.age, 18);
-  assert.equal(younger.age, 0);
-  assert.equal(older.assessmentCompleted, true);
-  assert.equal(older.scores, undefined);
+  assert.deepEqual(older, {
+    id: first.id, name: first.name, age: 18, assessmentCompleted: true, developmentGoals: [selectedGoal],
+  });
+  assert.deepEqual(younger, {
+    id: second.id, name: second.name, age: 0, assessmentCompleted: true, developmentGoals: [],
+  });
 
   const retake = (auth, answers = Array(12).fill(null)) => app.inject({
     method: 'PUT', url: '/api/children/1/development-assessment', headers: auth,
@@ -269,9 +248,8 @@ test('registration and retakes persist answers, scores and parent goals per chil
   assert.deepEqual((await app.inject({ url: '/api/children', headers: partnerHeaders })).json(), [older, younger]);
   const saved = await retake(partnerHeaders);
   assert.equal(saved.statusCode, 200);
-  assert.equal(saved.json().program.length, 6);
+  assert.deepEqual(saved.json(), { ...older, developmentGoals: [] });
   assert.deepEqual(first.development_goals, []);
-  assert.deepEqual(first.development_assessment.answers, Array(12).fill(null));
-  assert.deepEqual(second.development_assessment.answers, Array(12).fill(0));
-  assert.deepEqual((await profiles()).json()[0], saved.json());
+  assert.ok(!Object.hasOwn(first, 'development_assessment'));
+  assert.deepEqual((await profiles()).json(), [saved.json(), younger]);
 });
