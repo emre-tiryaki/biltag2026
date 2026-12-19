@@ -1,6 +1,6 @@
 // In-memory stand-in for the queries the app runs.
 export function fakeDb() {
-  const t = { users: [], userInterests: [], children: [], childInterests: [] };
+  const t = { users: [], userInterests: [], children: [], childInterests: [], sessions: [] };
   const interests = [{ id: 1, name: 'Müzik', icon: '🎵' }, { id: 2, name: 'Resim', icon: '🎨' }];
   const materials = [{ id: 1, name: 'Top', icon: '⚽' }, { id: 2, name: 'Oyun hamuru', icon: '🟣' }];
   const fkCheck = (ids) => {
@@ -38,7 +38,17 @@ export function fakeDb() {
       } else if (sql.startsWith('DELETE FROM child_interests')) {
         t.childInterests = t.childInterests.filter((row) => row.child_id !== params[0]);
       } else if (sql.startsWith('SELECT id, password_hash')) {
-        return { rows: t.users.filter((u) => u.email === params[0]).map((u) => ({ ...u, family_id: u.family_id ?? u.id })) };
+        return { rows: t.users.filter((u) => u.email === params[0]).map((u) => ({ id: u.id, passwordHash: u.password_hash })) };
+      } else if (sql.includes('INSERT INTO auth_sessions')) {
+        const [id, userId, maxAge] = params;
+        t.sessions = t.sessions.filter((session) => session.expiresAt > Date.now());
+        t.sessions.push({ id, userId, expiresAt: Date.now() + maxAge * 1000 });
+      } else if (sql.includes('FROM auth_sessions s JOIN users')) {
+        const session = t.sessions.find((session) => session.id === params[0] && session.expiresAt > Date.now());
+        const user = t.users.find((user) => user.id === session?.userId);
+        return { rows: user ? [{ id: user.id, email: user.email, familyId: user.family_id ?? user.id }] : [] };
+      } else if (sql.startsWith('DELETE FROM auth_sessions WHERE id')) {
+        t.sessions = t.sessions.filter((session) => session.id !== params[0]);
       } else if (sql.startsWith('SELECT id, name, birth_date')) {
         return { rows: t.children.filter((c) => c.user_id === params[0]) };
       } else if (sql.startsWith('SELECT COALESCE(u.family_id')) {

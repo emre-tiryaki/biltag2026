@@ -19,12 +19,63 @@ const signup = {
   ],
 };
 
+const apiHeaders = { 'x-biltag-request': '1' };
+const sessionCookie = (response) => response.headers['set-cookie'].split(';')[0];
+const sessionHeaders = (response) => ({ ...apiHeaders, cookie: sessionCookie(response) });
+
+test('cookie sessions expire, use current database identity and are revoked by logout', async (t) => {
+  const db = fakeDb();
+  const app = buildApp({ db, jwtSecret: 'test-secret', secureCookies: true });
+  t.after(() => app.close());
+  const register = () => app.inject({ method: 'POST', url: '/api/register', headers: apiHeaders, payload: signup });
+  const login = () => app.inject({ method: 'POST', url: '/api/login', headers: apiHeaders,
+    payload: { email: signup.email, password: signup.password } });
+  const registered = await register();
+  const signedIn = await login();
+  assert.equal(registered.statusCode, 201);
+  assert.equal(signedIn.statusCode, 200);
+  const [cookie] = signedIn.cookies;
+  assert.deepEqual(signedIn.json(), { email: 'a@b.com' });
+  assert.equal(cookie.httpOnly, true);
+  assert.equal(cookie.sameSite, 'Strict');
+  assert.equal(cookie.secure, true);
+  assert.equal(cookie.path, '/api');
+  assert.equal(cookie.maxAge, 86400);
+  const claims = app.jwt.decode(cookie.value);
+  assert.equal(claims.exp - claims.iat, 86400);
+  assert.equal(claims.familyId, undefined);
+
+  const headers = { cookie: `${cookie.name}=${cookie.value}` };
+  const me = (headers) => app.inject({ url: '/api/me', headers });
+  assert.equal((await me({ authorization: `Bearer ${cookie.value}` })).statusCode, 401);
+  const old = app.jwt.sign({ id: 1, email: 'a@b.com', familyId: 1 });
+  assert.equal((await me({ cookie: `${cookie.name}=${old}` })).statusCode, 401);
+  const expired = app.jwt.sign({ jti: claims.jti }, { expiresIn: -1 });
+  assert.equal((await me({ cookie: `${cookie.name}=${expired}` })).statusCode, 401);
+
+  db.tables.users[0].email = 'new@example.com';
+  assert.deepEqual((await me(headers)).json(), { email: 'new@example.com', familyId: 1 });
+  const logout = (headers) => app.inject({ method: 'POST', url: '/api/logout', headers });
+  assert.equal((await logout(headers)).statusCode, 403);
+  assert.equal((await me(headers)).statusCode, 200);
+  const signedOut = await logout({ ...headers, ...apiHeaders });
+  assert.equal(signedOut.statusCode, 204);
+  assert.equal(signedOut.cookies[0].maxAge, 0);
+  assert.equal((await me(headers)).statusCode, 401);
+
+  const ownerHeaders = sessionHeaders(registered);
+  assert.equal((await me(ownerHeaders)).statusCode, 200);
+  db.tables.users.pop();
+  assert.equal((await me(ownerHeaders)).statusCode, 401);
+  assert.equal((await app.inject({ url: '/api/children', headers: ownerHeaders })).statusCode, 401);
+});
+
 test('register, login, me', async () => {
   const db = fakeDb();
   const app = buildApp({ db, jwtSecret: 'test-secret' });
   const body = { email: 'A@b.com', password: 'password123' };
 
-  const reg = await app.inject({ method: 'POST', url: '/api/register', payload: signup });
+  const reg = await app.inject({ method: 'POST', url: '/api/register', headers: apiHeaders, payload: signup });
   assert.equal(reg.statusCode, 201);
   assert.equal(db.tables.users[0].first_name, 'Ayşe');
   assert.equal(db.tables.users[0].role, 'anne');
@@ -38,29 +89,45 @@ test('register, login, me', async () => {
   assert.equal(db.tables.children[1].gender, 'kiz');
   assert.equal(db.tables.childInterests.length, 2);
 
-  const dup = await app.inject({ method: 'POST', url: '/api/register', payload: { ...signup, email: 'a@b.com' } });
+  const dup = await app.inject({ method: 'POST', url: '/api/register', headers: apiHeaders, payload: { ...signup, email: 'a@b.com' } });
   assert.equal(dup.statusCode, 409);
 
-  const bad = await app.inject({ method: 'POST', url: '/api/login', payload: { ...body, password: 'wrongpass1' } });
+  const bad = await app.inject({ method: 'POST', url: '/api/login', headers: apiHeaders, payload: { ...body, password: 'wrongpass1' } });
   assert.equal(bad.statusCode, 401);
 
-  const short = await app.inject({ method: 'POST', url: '/api/register', payload: { ...signup, email: 'x@y.com', password: '123' } });
+  const short = await app.inject({ method: 'POST', url: '/api/register', headers: apiHeaders, payload: { ...signup, email: 'x@y.com', password: '123' } });
   assert.equal(short.statusCode, 400);
 
-  const login = await app.inject({ method: 'POST', url: '/api/login', payload: body });
+  const login = await app.inject({ method: 'POST', url: '/api/login', headers: apiHeaders, payload: body });
   assert.equal(login.statusCode, 200);
 
-  const me = await app.inject({ url: '/api/me', headers: { authorization: `Bearer ${login.json().token}` } });
+  const me = await app.inject({ url: '/api/me', headers: sessionHeaders(login) });
   assert.deepEqual(me.json(), { email: 'a@b.com', familyId: 1 });
 
   assert.equal((await app.inject({ url: '/api/me' })).statusCode, 401);
+});
+
+test('registration rolls back the family if the session cannot be saved', async (t) => {
+  const db = fakeDb();
+  const query = db.query;
+  db.query = async (sql, params) => {
+    if (sql.includes('INSERT INTO auth_sessions')) throw new Error('Session storage unavailable');
+    return query(sql, params);
+  };
+  const app = buildApp({ db, jwtSecret: 'test-secret' });
+  t.after(() => app.close());
+  const response = await app.inject({ method: 'POST', url: '/api/register', headers: apiHeaders, payload: signup });
+  assert.equal(response.statusCode, 500);
+  assert.equal(response.headers['set-cookie'], undefined);
+  assert.equal(db.tables.users.length, 0);
+  assert.equal(db.tables.children.length, 0);
 });
 
 test('register validates and stores development goals for each child', async () => {
   const db = fakeDb();
   const app = buildApp({ db, jwtSecret: 'test-secret' });
   const post = (firstGoals, secondGoals) => app.inject({
-    method: 'POST', url: '/api/register', payload: {
+    method: 'POST', url: '/api/register', headers: apiHeaders, payload: {
       ...signup,
       children: [
         { ...signup.children[0], developmentGoals: firstGoals },
@@ -83,7 +150,7 @@ test('register requires one family daily duration and accepts the daily limits',
   const db = fakeDb();
   const app = buildApp({ db, jwtSecret: 'test-secret' });
   const post = (dailyMinutes, patch = {}) => app.inject({
-    method: 'POST', url: '/api/register', payload: { ...signup, dailyMinutes, ...patch },
+    method: 'POST', url: '/api/register', headers: apiHeaders, payload: { ...signup, dailyMinutes, ...patch },
   });
 
   for (const invalid of [undefined, null, false, true, '25', -1, 1.5, 1441]) {
@@ -101,7 +168,7 @@ test('register requires one family daily duration and accepts the daily limits',
 test('register rejects bad onboarding data and rolls back', async () => {
   const db = fakeDb();
   const app = buildApp({ db, jwtSecret: 'test-secret' });
-  const post = (payload) => app.inject({ method: 'POST', url: '/api/register', payload });
+  const post = (payload) => app.inject({ method: 'POST', url: '/api/register', headers: apiHeaders, payload });
 
   assert.equal((await post({ ...signup, firstName: '   ' })).statusCode, 400);
   assert.equal((await post({ ...signup, role: undefined })).statusCode, 400);
@@ -130,13 +197,13 @@ test('parents can edit their own profile and their shared children', async (t) =
   const db = fakeDb();
   const app = buildApp({ db, jwtSecret: 'test-secret', now: () => new Date('2026-12-19T12:00:00Z') });
   t.after(() => app.close());
-  const request = (method, url, payload, token) => app.inject({
-    method, url, payload, headers: token ? { authorization: `Bearer ${token}` } : {},
+  const request = (method, url, payload, cookie) => app.inject({
+    method, url, payload, headers: { ...apiHeaders, ...(cookie && { cookie }) },
   });
   const registered = await request('POST', '/api/register', { ...signup, partner: baba });
   assert.equal(registered.statusCode, 201);
-  const owner = registered.json().token;
-  const partner = (await request('POST', '/api/login', baba)).json().token;
+  const owner = sessionCookie(registered);
+  const partner = sessionCookie(await request('POST', '/api/login', baba));
   assert.equal((await request('GET', '/api/profile')).statusCode, 401);
   const profile = await request('GET', '/api/profile', undefined, partner);
   assert.equal(profile.statusCode, 200);
@@ -175,7 +242,7 @@ test('parents can edit their own profile and their shared children', async (t) =
   assert.equal(guarded.json().id, 1);
   assert.equal(db.tables.children[1].name, signup.children[1].name);
 
-  const other = (await request('POST', '/api/register', { ...signup, email: 'other@example.com' })).json().token;
+  const other = sessionCookie(await request('POST', '/api/register', { ...signup, email: 'other@example.com' }));
   assert.equal((await request('PATCH', childUrl, { name: 'Ada' }, other)).statusCode, 404);
 });
 
@@ -183,11 +250,11 @@ test('profile patches preserve missing fields on legacy accounts and children', 
   const db = fakeDb();
   const app = buildApp({ db, jwtSecret: 'test-secret', now: () => new Date('2026-12-19T12:00:00Z') });
   t.after(() => app.close());
-  const registered = await app.inject({ method: 'POST', url: '/api/register', payload: signup });
+  const registered = await app.inject({ method: 'POST', url: '/api/register', headers: apiHeaders, payload: signup });
   assert.equal(registered.statusCode, 201);
   Object.assign(db.tables.users[0], { first_name: null, birth_date: null, role: null });
   Object.assign(db.tables.children[0], { name: null, gender: null, birth_date: '2006-12-19' });
-  const headers = { authorization: `Bearer ${registered.json().token}` };
+  const headers = sessionHeaders(registered);
   const parent = await app.inject({ method: 'PATCH', url: '/api/profile', headers, payload: { lastName: 'Demir' } });
   assert.equal(parent.statusCode, 200);
   assert.equal(parent.json().birthDate, null);
@@ -201,7 +268,7 @@ test('profile patches preserve missing fields on legacy accounts and children', 
 test('family account: partner logs in and shares the owner family', async () => {
   const db = fakeDb();
   const app = buildApp({ db, jwtSecret: 'test-secret' });
-  const post = (patch, email = 'a@b.com') => app.inject({ method: 'POST', url: '/api/register', payload: { ...signup, email, partner: { ...baba, ...patch } } });
+  const post = (patch, email = 'a@b.com') => app.inject({ method: 'POST', url: '/api/register', headers: apiHeaders, payload: { ...signup, email, partner: { ...baba, ...patch } } });
 
   assert.equal((await post({ email: 'A@B.com' })).statusCode, 400);
   assert.equal((await post({ password: '123' })).statusCode, 400);
@@ -220,16 +287,16 @@ test('family account: partner logs in and shares the owner family', async () => 
   assert.equal(taken.statusCode, 409);
   assert.equal(db.tables.users.length, 2);
 
-  const login = await app.inject({ method: 'POST', url: '/api/login', payload: { email: 'baba@b.com', password: 'password456' } });
+  const login = await app.inject({ method: 'POST', url: '/api/login', headers: apiHeaders, payload: { email: 'baba@b.com', password: 'password456' } });
   assert.equal(login.statusCode, 200);
-  const me = await app.inject({ url: '/api/me', headers: { authorization: `Bearer ${login.json().token}` } });
+  const me = await app.inject({ url: '/api/me', headers: sessionHeaders(login) });
   assert.deepEqual(me.json(), { email: 'baba@b.com', familyId: 1 });
 });
 
 test('register rejects nonsense input', async () => {
   const db = fakeDb();
   const app = buildApp({ db, jwtSecret: 'test-secret' });
-  const post = (payload) => app.inject({ method: 'POST', url: '/api/register', payload: { ...signup, ...payload } });
+  const post = (payload) => app.inject({ method: 'POST', url: '/api/register', headers: apiHeaders, payload: { ...signup, ...payload } });
   const child = (patch) => ({ children: [{ ...signup.children[0], ...patch }] });
   const partner = { email: 'baba@b.com', password: 'password456', firstName: 'Mehmet', lastName: 'Yılmaz', birthDate: '1988-07-01', interests: [] };
 
@@ -305,7 +372,7 @@ test('registration and retakes persist completion and parent goals per child wit
   const db = fakeDb();
   const app = buildApp({ db, jwtSecret: 'test-secret', now: () => new Date('2026-12-19T12:00:00Z') });
   t.after(() => app.close());
-  const register = (payload) => app.inject({ method: 'POST', url: '/api/register', payload });
+  const register = (payload) => app.inject({ method: 'POST', url: '/api/register', headers: apiHeaders, payload });
   const selectedGoal = 'Kaba Motor Gelişimi';
   const children = [
     { ...signup.children[0], birthDate: '2008-12-19', developmentAnswers: assessmentAnswers, developmentGoals: [selectedGoal] },
@@ -313,7 +380,7 @@ test('registration and retakes persist completion and parent goals per child wit
   ];
   const registration = await register({ ...signup, children, partner: baba });
   assert.equal(registration.statusCode, 201);
-  const headers = { authorization: `Bearer ${registration.json().token}` };
+  const headers = sessionHeaders(registration);
   const [first, second] = db.tables.children;
   assert.ok(!Object.hasOwn(first, 'development_assessment'));
   assert.deepEqual(first.development_goals, [selectedGoal]);
@@ -336,7 +403,7 @@ test('registration and retakes persist completion and parent goals per child wit
   assert.equal((await retake({})).statusCode, 401);
   const other = await register({ ...signup, email: 'other@example.com' });
   assert.equal(other.statusCode, 201);
-  const otherHeaders = { authorization: `Bearer ${other.json().token}` };
+  const otherHeaders = sessionHeaders(other);
   assert.equal((await retake(otherHeaders)).statusCode, 404);
   const otherProfiles = () => app.inject({ url: '/api/children', headers: otherHeaders });
   const otherProfileResponse = await otherProfiles();
@@ -352,10 +419,10 @@ test('registration and retakes persist completion and parent goals per child wit
   assert.deepEqual((await otherProfiles()).json()[0], firstAssessment.json());
   assert.equal((await retake(headers, Array(12).fill(false))).statusCode, 400);
   const partner = await app.inject({
-    method: 'POST', url: '/api/login', payload: { email: baba.email, password: baba.password },
+    method: 'POST', url: '/api/login', headers: apiHeaders, payload: { email: baba.email, password: baba.password },
   });
   assert.equal(partner.statusCode, 200);
-  const partnerHeaders = { authorization: `Bearer ${partner.json().token}` };
+  const partnerHeaders = sessionHeaders(partner);
   assert.deepEqual((await app.inject({ url: '/api/children', headers: partnerHeaders })).json(), [older, younger]);
   const saved = await retake(partnerHeaders);
   assert.equal(saved.statusCode, 200);
