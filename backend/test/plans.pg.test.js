@@ -174,6 +174,8 @@ test('seed covers every domain and difficulty for ages 0–12', { skip }, () => 
     assert.ok(a.materials.every((m) => seed.materialNames.includes(m)), `${a.title} materials`);
     assert.ok(a.interests.every((i) => seed.interestNames.includes(i)), `${a.title} interests`);
     assert.ok(a.disabilities.every((d) => DISABILITIES.includes(d)), `${a.title} disabilities`);
+    assert.ok(a.steps.length >= 3, `${a.title} has steps`);
+    assert.ok(a.steps.every((s) => s.text.trim() && /^[a-z]+$/.test(s.scene)), `${a.title} steps have text and a scene`);
   }
 });
 
@@ -275,6 +277,7 @@ test('activity choice: hard rules, then not done, nearest difficulty, interests;
   const gross = await open(owner, id, '2026-12-20');
   assert.equal(gross.json().activity.title, 'kaba-isitme');
   assert.equal(gross.json().activity.adaptationNote, null, 'note only for that disability');
+  assert.deepEqual(gross.json().activity.steps, [], 'steps come with the activity');
   assert.equal(await title('2026-12-24'), 'bilis-gorme');
   assert.equal((await open(owner, id, '2026-12-18')).statusCode, 404, 'outside the plan');
 

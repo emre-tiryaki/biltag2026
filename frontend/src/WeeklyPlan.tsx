@@ -3,10 +3,12 @@ import type { apiRequest } from './api';
 import { DEVELOPMENT_GOALS } from './DevelopmentAssessment';
 import Choice from './quiz/Choice';
 import QuizShell from './quiz/QuizShell';
+import ActivityScene from './scenes/ActivityScene';
 import { useQuiz, type QuizStep } from './quiz/useQuiz';
 
 type Feedback = 'kolay' | 'uygun' | 'zor';
-type Activity = { id: number; title: string; instructions: string; materials: string[]; adaptationNote: string | null };
+type ActivityStep = { text: string; scene: string };
+type Activity = { id: number; title: string; instructions: string; steps: ActivityStep[]; materials: string[]; adaptationNote: string | null };
 type PlanDay = { date: string; domain: string; difficulty: number; reason: string; feedback: Feedback | null; activity: Activity | null };
 type Plan = { id: number; startDate: string; days: PlanDay[] };
 type CheckIn = { energy?: string; preference?: string; challenge?: string };
@@ -198,11 +200,23 @@ function CheckInQuiz({ name, onClose, create }: {
   return <QuizShell quiz={quiz} onClose={onClose} finishLabel={quiz.busy ? 'Plan hazırlanıyor…' : 'Planımı oluştur'} />;
 }
 
+// Older activities without steps fall back to one step per sentence of the summary.
+const stepsOf = (activity: Activity): ActivityStep[] => activity.steps.length > 0
+  ? activity.steps
+  : activity.instructions.split(/(?<=[.!?])\s+/).filter(Boolean).map((text) => ({ text, scene: 'guess' }));
+
+// Lesson-style walkthrough: overview, then one step per screen with its animation, then feedback.
 function DayDetail({ day, onBack, rate }: { day: PlanDay; onBack: () => void; rate: (feedback: Feedback) => Promise<boolean> }) {
   const [feedback, setFeedback] = useState(day.feedback);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [page, setPage] = useState(0);
+  const [paused, setPaused] = useState(() => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false);
   const activity = day.activity!;
+  const steps = stepsOf(activity);
+  const pages = steps.length + 2; // overview, steps, feedback
+  const step = page >= 1 && page <= steps.length ? steps[page - 1] : undefined;
+  const isFeedback = page === pages - 1;
 
   async function save() {
     if (!feedback) return;
@@ -213,46 +227,92 @@ function DayDetail({ day, onBack, rate }: { day: PlanDay; onBack: () => void; ra
     if (!ok) setError('Geri bildirimin kaydedilemedi. Tekrar dener misin?');
   }
 
+  const next = () => setPage((p) => Math.min(p + 1, pages - 1));
+  const back = () => (page === 0 ? onBack() : setPage((p) => p - 1));
+  const nextLabel = page === 0 ? 'Başlayalım' : page === steps.length ? 'Bitirdik!' : 'Devam';
+
   return (
     <div className="ma-quiz">
       <div className="ma-quiz__top">
         <button type="button" className="ma-close" aria-label="Plana dön" onClick={onBack}>✕</button>
-        <span className="ma-day__chip">{iconOf(day.domain)} {day.domain}</span>
-      </div>
-      <main className="ma-quiz__body ma-day">
-        <p className="ma-section-label">{weekday(day.date)} · {shortDate(day.date)}</p>
-        <h1 className="duo-title">{activity.title}</h1>
-        <p className="duo-card ma-day__reason">💡 {day.reason}</p>
-        <section className="duo-card ma-day__card">
-          <h2 className="ma-section-label">Nasıl yapılır?</h2>
-          <p>{activity.instructions}</p>
-          {activity.materials.length > 0 && (
-            <>
-              <h2 className="ma-section-label">Malzemeler</h2>
-              <ul className="ma-goal-list">{activity.materials.map((m) => <li key={m}>{m}</li>)}</ul>
-            </>
-          )}
-          {activity.adaptationNote && <p className="ma-day__note">🤝 {activity.adaptationNote}</p>}
-        </section>
-        <h2 className="ma-section-label">Etkinlik nasıl geçti?</h2>
-        <div className="ma-choices" role="group" aria-label="Geri bildirim">
-          {FEEDBACK_OPTIONS.map((option) => (
-            <Choice key={option.value} selected={feedback === option.value} onClick={() => setFeedback(option.value)}>
-              <span className="ma-interest">
-                <span className="ma-interest__icon" aria-hidden="true">{option.icon}</span>
-                {option.label}
-              </span>
-            </Choice>
-          ))}
+        <div className="duo-progress" role="progressbar" aria-label="Etkinlik ilerlemesi"
+          aria-valuemin={0} aria-valuemax={pages - 1} aria-valuenow={page}>
+          <div className="duo-progress__fill" style={{ width: `${(page / (pages - 1)) * 100}%` }} />
         </div>
-        {error && <p className="duo-error ma-gap" role="alert">{error}</p>}
+        <span className="ma-day__chip" title={day.domain}><span aria-hidden="true">{iconOf(day.domain)}</span><span className="ma-day__chip-text"> {day.domain}</span></span>
+      </div>
+
+      <main className="ma-quiz__body ma-day" key={page}>
+        {page === 0 && (
+          <>
+            <p className="ma-section-label">{weekday(day.date)} · {shortDate(day.date)}</p>
+            <h1 className="duo-title">{activity.title}</h1>
+            <p className="duo-card ma-day__reason">💡 {day.reason}</p>
+            <section className="duo-card ma-day__card">
+              <h2 className="ma-section-label">Neler yapacağız?</h2>
+              <ol className="ma-steps-preview">
+                {steps.map((s, i) => <li key={i}><span className="ma-steps-preview__num">{i + 1}</span>{s.text}</li>)}
+              </ol>
+              {activity.materials.length > 0 && (
+                <>
+                  <h2 className="ma-section-label">Malzemeler</h2>
+                  <ul className="ma-goal-list">{activity.materials.map((m) => <li key={m}>{m}</li>)}</ul>
+                </>
+              )}
+              {activity.adaptationNote && <p className="ma-day__note">🤝 {activity.adaptationNote}</p>}
+            </section>
+          </>
+        )}
+
+        {step && (
+          <section className="ma-step" aria-labelledby="ma-step-text">
+            <p className="ma-step__count">Adım {page} / {steps.length}</p>
+            <div className="ma-step__stage">
+              <ActivityScene scene={step.scene} label={`Adım ${page} canlandırması`} paused={paused} />
+              <button type="button" className="ma-step__pause" onClick={() => setPaused((p) => !p)}
+                aria-label={paused ? 'Animasyonu oynat' : 'Animasyonu durdur'}>
+                <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+                  {paused ? <path d="M4 2.5 L13 8 L4 13.5Z" /> : <><rect x="3" y="2.5" width="3.5" height="11" rx="1.2" /><rect x="9.5" y="2.5" width="3.5" height="11" rx="1.2" /></>}
+                </svg>
+              </button>
+            </div>
+            <p className="ma-step__text" id="ma-step-text">{step.text}</p>
+            {page === 1 && activity.adaptationNote && <p className="ma-day__note">🤝 {activity.adaptationNote}</p>}
+            <ol className="ma-step__dots" aria-hidden="true">
+              {steps.map((_, i) => <li key={i} className={i < page - 1 ? 'is-done' : i === page - 1 ? 'is-current' : ''} />)}
+            </ol>
+          </section>
+        )}
+
+        {isFeedback && (
+          <>
+            <div className="ma-step__done" aria-hidden="true">🎉</div>
+            <h1 className="duo-title">Harika, bitirdiniz!</h1>
+            <h2 className="ma-section-label">Etkinlik nasıl geçti?</h2>
+            <div className="ma-choices" role="group" aria-label="Geri bildirim">
+              {FEEDBACK_OPTIONS.map((option) => (
+                <Choice key={option.value} selected={feedback === option.value} onClick={() => setFeedback(option.value)}>
+                  <span className="ma-interest">
+                    <span className="ma-interest__icon" aria-hidden="true">{option.icon}</span>
+                    {option.label}
+                  </span>
+                </Choice>
+              ))}
+            </div>
+            {error && <p className="duo-error ma-gap" role="alert">{error}</p>}
+          </>
+        )}
       </main>
       <footer className="duo-footer">
         <div className="duo-footer__inner">
-          <button type="button" className="duo-btn duo-btn--ghost" onClick={onBack}>Plana dön</button>
-          <button type="button" className="duo-btn duo-btn--primary" disabled={!feedback || busy} onClick={save}>
-            {busy ? 'Kaydediliyor…' : 'Tamamla'}
-          </button>
+          <button type="button" className="duo-btn duo-btn--ghost" onClick={back}>{page === 0 ? 'Plana dön' : 'Geri'}</button>
+          {isFeedback ? (
+            <button type="button" className="duo-btn duo-btn--primary" disabled={!feedback || busy} onClick={save}>
+              {busy ? 'Kaydediliyor…' : 'Tamamla'}
+            </button>
+          ) : (
+            <button type="button" className="duo-btn duo-btn--primary" onClick={next}>{nextLabel}</button>
+          )}
         </div>
       </footer>
     </div>
