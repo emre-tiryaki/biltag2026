@@ -32,8 +32,10 @@ const registration = {
         items: {
           type: 'object',
           additionalProperties: false,
-          required: ['birthDate', 'school', 'disability', 'interests'],
+          required: ['name', 'gender', 'birthDate', 'school', 'disability', 'interests'],
           properties: {
+            name,
+            gender: { enum: ['kiz', 'erkek'] },
             birthDate: { type: 'string', format: 'date' },
             school: { enum: [null, 'anaokulu', 'ilkokul'] },
             disability: { enum: [null, ...DISABILITIES] },
@@ -73,8 +75,8 @@ export function buildApp({ db, jwtSecret, logger = false }) {
       await client.query('INSERT INTO user_interests (user_id, interest_id) SELECT $1, unnest($2::int[])', [userId, interests]);
       for (const c of children) {
         const child = await client.query(
-          'INSERT INTO children (user_id, birth_date, school, disability) VALUES ($1, $2, $3, $4) RETURNING id',
-          [userId, c.birthDate, c.school, c.disability],
+          'INSERT INTO children (user_id, name, gender, birth_date, school, disability) VALUES ($1, $2, $3, $4, $5, $6) RETURNING id',
+          [userId, c.name.trim(), c.gender, c.birthDate, c.school, c.disability],
         );
         await client.query('INSERT INTO child_interests (child_id, interest_id) SELECT $1, unnest($2::int[])', [
           child.rows[0].id,
