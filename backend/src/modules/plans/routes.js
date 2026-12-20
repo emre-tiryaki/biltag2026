@@ -21,6 +21,10 @@ export default async function plansRoutes(app) {
     ...scope(req), date: req.params.date,
   }));
 
+  app.post('/children/:id/weekly-plan/days/:date/plain-activity', { schema: openDay }, async (req) => service.plainActivity({
+    ...scope(req), date: req.params.date,
+  }));
+
   app.put('/children/:id/weekly-plan/days/:date/feedback', { schema: feedbackUpdate }, async (req) => service.saveFeedback({
     ...scope(req), date: req.params.date, feedback: req.body.feedback,
   }));

@@ -100,7 +100,7 @@ function parseDays(text) {
   });
 }
 
-async function withTimeout(promise, ms) {
+export async function withTimeout(promise, ms) {
   let timer;
   const timeout = new Promise((_, reject) => {
     timer = setTimeout(() => reject(new Error(`Gemini did not answer within ${ms} ms`)), ms);

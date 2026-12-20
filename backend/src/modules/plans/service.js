@@ -77,6 +77,22 @@ export async function nextActivity({ db, childId, familyId, today, date }) {
   return dayView(await plans.findDay(db, childId, date));
 }
 
+// Instead of a printable activity's worksheet: another activity of the day's domain without one.
+export async function plainActivity({ db, childId, familyId, today, date }) {
+  const child = await childInFamily(db, childId, familyId);
+  const day = await plans.findDay(db, childId, date);
+  if (!day) throw notFound('No plan for this day');
+  if (!day.activity?.worksheet || day.feedback) throw conflict('Only an unrated activity with a worksheet can be swapped');
+
+  const activityId = await plans.pickActivity(db, {
+    childId, age: ageOn(child.birthDate, today), domain: day.domain, difficulty: day.difficulty,
+    exclude: [day.activity.id], printable: false,
+  });
+  if (!activityId) throw noSuitableActivity();
+  await plans.replaceActivity(db, { planId: day.planId, date, currentId: day.activity.id, activityId });
+  return dayView(await plans.findDay(db, childId, date));
+}
+
 export async function saveFeedback({ db, childId, familyId, date, feedback }) {
   await childInFamily(db, childId, familyId);
   if (!(await plans.setFeedback(db, { childId, date, feedback }))) {

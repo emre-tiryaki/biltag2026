@@ -654,3 +654,60 @@ test('a plan holds only topics; the activity is chosen when its day is opened, f
   assert.deepEqual(none.json(), { error: 'No suitable activities for this child' });
   assert.deepEqual(await pinned(), ['2026-12-19', '2026-12-20', '2026-12-21', '2026-12-22']);
 });
+
+test('worksheet: offered only with a printer, generated per family, or swapped for a plain activity', { skip }, async (t) => {
+  setToday('2026-12-19');
+  const { rows: [{ id: printableId }] } = await pool.query(
+    `INSERT INTO activities (title, domain, difficulty, min_age, max_age, instructions, printable)
+     VALUES ('dil-kagit', $1, 3, 3, 6, 'Talimat', true) RETURNING id`, [LANG],
+  );
+  t.after(() => pool.query('DELETE FROM activities WHERE id = $1', [printableId]));
+  const { owner, partner, ids: [id] } = await family([child({ interests: ['Müzik'], developmentGoals: [LANG] })]);
+  const other = await family([child({})]);
+  replyWith(days([LANG, 3], [COG, 1], [LANG, 3], [GROSS, 2], [LANG, 3], [COG, 1], [LANG, 2]));
+  const plan = (await getPlan(owner, id)).json();
+  await open(owner, id, '2026-12-19');
+  await pool.query('UPDATE plan_days SET activity_id = $2 WHERE plan_id = $1 AND date = $3', [plan.id, printableId, '2026-12-19']);
+  const day = async () => (await getPlan(owner, id)).json().days[0];
+  const create = (headers, payload, childId = id) =>
+    app.inject({ method: 'POST', url: `/api/children/${childId}/worksheets`, headers, payload });
+  const plain = (headers) => app.inject({ method: 'POST', url: `/api/children/${id}/weekly-plan/days/2026-12-19/plain-activity`, headers });
+  const printer = (materials) => pool.query('UPDATE users SET materials = $2 WHERE id = (SELECT user_id FROM children WHERE id = $1)', [id, materials]);
+
+  // no printer at home: the activity shows as before, with no worksheet and no swap
+  assert.equal((await day()).activity.worksheet, false);
+  assert.equal((await create(owner, { activityId: printableId, difficulty: 3 })).statusCode, 422);
+  assert.equal((await plain(owner)).statusCode, 409);
+
+  await printer(['Oyun hamuru', 'Yazıcı']);
+  assert.equal((await day()).activity.worksheet, true);
+  prompts.length = 0;
+  geminiReply = async () => JSON.stringify({ kind: 'nokta-birlestir', shape: 'nota', title: 'Ne çıkacak?', note: 'Birlikte sayın.' });
+  const sheet = await create(partner, { activityId: printableId, difficulty: 3 });
+  assert.equal(sheet.statusCode, 200, sheet.body);
+  assert.equal(sheet.json().dots.length, 30);
+  assert.match(prompts[0], /"Müzik"/);
+  for (const secret of ['Can', '2022-05-01']) assert.ok(!prompts[0].includes(secret), `prompt mentions ${secret}`);
+  geminiReply = async () => { throw new Error('down'); };
+  assert.equal((await create(owner, { activityId: printableId, difficulty: 1 })).json().kind, 'nokta-birlestir', 'fallback for a 4-year-old');
+
+  const plainId = (await pool.query("SELECT id FROM activities WHERE title = 'dil-muzik'")).rows[0].id;
+  assert.equal((await create(owner, { activityId: plainId, difficulty: 2 })).statusCode, 400, 'not printable');
+  assert.equal((await create(owner, { activityId: printableId, difficulty: 4 })).statusCode, 400);
+  assert.equal((await create(other.owner, { activityId: printableId, difficulty: 2 })).statusCode, 404, 'another family’s child');
+  assert.equal((await create(apiHeaders, { activityId: printableId, difficulty: 2 })).statusCode, 401);
+
+  const swapped = await plain(owner);
+  assert.equal(swapped.statusCode, 200, swapped.body);
+  assert.equal(swapped.json().activity.title, 'dil-muzik', 'same domain, no worksheet');
+  assert.equal(swapped.json().activity.worksheet, false);
+  assert.deepEqual(swapped.json().earlier, [], 'the printable activity does not count as done');
+  assert.equal((await plain(partner)).statusCode, 409, 'nothing left to swap');
+
+  // a family makes at most 10 worksheets a minute; another family is not held back
+  let status;
+  for (let n = 0; n < 10 && status !== 429; n += 1) status = (await create(owner, { activityId: printableId, difficulty: 2 })).statusCode;
+  assert.equal(status, 429);
+  await pool.query('UPDATE users SET materials = $2 WHERE id = (SELECT user_id FROM children WHERE id = $1)', [other.ids[0], ['Yazıcı']]);
+  assert.equal((await create(other.owner, { activityId: printableId, difficulty: 2 }, other.ids[0])).statusCode, 200);
+});
