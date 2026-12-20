@@ -1,0 +1,14 @@
+.ws-sheet { display: block; width: 100%; height: auto; color: #000; border: 2px solid var(--duo-border, #e5e5e5); border-radius: 8px; }
+.ws-view .ws-print { margin: 16px 0; }
+.ws-thumb { width: 96px; flex: none; }
+.ws-card { display: flex; gap: 12px; align-items: flex-start; }
+.ws-card__body { flex: 1; min-width: 0; }
+.ws-card__actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+
+@page { size: A4; margin: 0; }
+@media print {
+  body * { visibility: hidden; }
+  .ws-print, .ws-print * { visibility: visible; }
+  .ws-print { position: fixed; inset: 0; margin: 0; }
+  .ws-print .ws-sheet { border: 0; border-radius: 0; width: 210mm; height: 297mm; }
+}

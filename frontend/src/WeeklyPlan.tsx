@@ -5,10 +5,15 @@ import Choice from './quiz/Choice';
 import QuizShell from './quiz/QuizShell';
 import ActivityScene from './scenes/ActivityScene';
 import { useQuiz, type QuizStep } from './quiz/useQuiz';
+import { WorksheetView } from './worksheets/WorksheetSheet';
+import { loadWorksheets, requestWorksheet, storeWorksheets, withSaved, type Worksheet } from './worksheets/worksheets';
 
 type Feedback = 'kolay' | 'uygun' | 'zor';
 type ActivityStep = { text: string; scene: string };
-type Activity = { id: number; title: string; instructions: string; steps: ActivityStep[]; materials: string[]; adaptationNote: string | null };
+type Activity = { id: number; title: string; instructions: string; steps: ActivityStep[]; materials: string[]; adaptationNote: string | null;
+  // the family has a printer and this activity comes with a worksheet
+  worksheet: boolean;
+};
 type PlanDay = {
   date: string; domain: string; difficulty: number; reason: string; feedback: Feedback | null; activity: Activity | null;
   earlier: { id: number; title: string; feedback: Feedback }[];
@@ -118,6 +123,17 @@ export default function WeeklyPlan({ request, childId, name, onClose }: {
     replaceDay(await response.json());
     setOpenDate(undefined);
     return true;
+  }} makeWorksheet={async () => {
+    const activityId = openDay.activity!.id;
+    const sheet = await requestWorksheet(request, childId, activityId, openDay.difficulty);
+    if (typeof sheet === 'string') return sheet;
+    const entry = { id: `${Date.now()}-${Math.random()}`, childId, activityId, difficulty: openDay.difficulty, sheet, createdAt: new Date().toISOString() };
+    return { sheet, saved: storeWorksheets(withSaved(loadWorksheets(), entry)) };
+  }} plain={async () => {
+    const response = await request(`${url}/days/${openDay.date}/plain-activity`, { method: 'POST' }).catch(() => undefined);
+    if (response?.status === 422) return 'Bu alanda kağıtsız bir etkinlik bulamadık.';
+    if (!response?.ok) return 'Başka bir etkinlik açılamadı. Tekrar dener misin?';
+    replaceDay(await response.json());
   }} />;
 
   const today = todayIso();
@@ -233,8 +249,15 @@ const stepsOf = (activity: Activity): ActivityStep[] => activity.steps.length > 
   : activity.instructions.split(/(?<=[.!?])\s+/).filter(Boolean).map((text) => ({ text, scene: 'guess' }));
 
 // Lesson-style walkthrough: overview, then one step per screen with its animation, then feedback.
-function DayDetail({ day, onBack, rate }: { day: PlanDay; onBack: () => void; rate: (feedback: Feedback) => Promise<boolean> }) {
+function DayDetail({ day, onBack, rate, makeWorksheet, plain }: {
+  day: PlanDay; onBack: () => void; rate: (feedback: Feedback) => Promise<boolean>;
+  makeWorksheet: () => Promise<{ sheet: Worksheet; saved: boolean } | string>; plain: () => Promise<string | void>;
+}) {
   const [feedback, setFeedback] = useState(day.feedback);
+  const [sheet, setSheet] = useState<{ sheet: Worksheet; saved: boolean }>();
+  const [showSheet, setShowSheet] = useState(false);
+  const [sheetBusy, setSheetBusy] = useState(false);
+  const [sheetError, setSheetError] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [page, setPage] = useState(0);
@@ -254,9 +277,30 @@ function DayDetail({ day, onBack, rate }: { day: PlanDay; onBack: () => void; ra
     if (!ok) setError('Geri bildirimin kaydedilemedi. Tekrar dener misin?');
   }
 
+  async function prepareSheet() {
+    if (sheet) return setShowSheet(true);
+    setSheetBusy(true);
+    setSheetError('');
+    const made = await makeWorksheet();
+    setSheetBusy(false);
+    if (typeof made === 'string') return setSheetError(made);
+    setSheet(made);
+    setShowSheet(true);
+  }
+
+  async function swapForPlain() {
+    setSheetBusy(true);
+    setSheetError('');
+    const problem = await plain();
+    setSheetBusy(false);
+    if (problem) setSheetError(problem);
+  }
+
   const next = () => setPage((p) => Math.min(p + 1, pages - 1));
   const back = () => (page === 0 ? onBack() : setPage((p) => p - 1));
   const nextLabel = page === 0 ? 'Başlayalım' : page === steps.length ? 'Bitirdik!' : 'Devam';
+
+  if (sheet && showSheet) return <WorksheetView sheet={sheet.sheet} onClose={() => setShowSheet(false)} />;
 
   return (
     <div className="ma-quiz">
@@ -288,6 +332,22 @@ function DayDetail({ day, onBack, rate }: { day: PlanDay; onBack: () => void; ra
               )}
               {activity.adaptationNote && <p className="ma-day__note">🤝 {activity.adaptationNote}</p>}
             </section>
+            {activity.worksheet && !day.feedback && (
+              <section className="duo-card ma-day__card">
+                <h2 className="ma-section-label">🖨️ Çalışma kağıdı</h2>
+                <p>Bu etkinliğin kağıdını çocuğuna göre biz hazırlayabiliriz. Yazdırıp vermen yeterli.</p>
+                {sheet && <p className="ma-day__note">{sheet.saved ? '✓ Kağıt Kaynaklar’a kaydedildi.' : 'Kağıt hazır ama tarayıcı kaydedemedi; şimdi yazdırmayı unutma.'}</p>}
+                {sheetError && <p className="duo-error ma-gap" role="alert">{sheetError}</p>}
+                <div className="ws-card__actions">
+                  <button type="button" className="duo-btn duo-btn--primary" disabled={sheetBusy} onClick={prepareSheet}>
+                    {sheet ? 'Kağıdı göster' : sheetBusy ? 'Hazırlanıyor…' : 'Kağıdı hazırla'}
+                  </button>
+                  {!sheet && (
+                    <button type="button" className="duo-btn duo-btn--ghost" disabled={sheetBusy} onClick={swapForPlain}>Kağıtsız bir etkinlik ver</button>
+                  )}
+                </div>
+              </section>
+            )}
           </>
         )}
 
