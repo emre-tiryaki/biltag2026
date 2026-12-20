@@ -62,8 +62,8 @@ export async function suitableDomains(q, childId) {
   return rows.map((row) => row.domain);
 }
 
-// Best suitable activity for the day, other than `exclude`: nearest the child's age, then not done
-// by this child before, then picked for the child's disability detail, then nearest difficulty,
+// Best suitable activity for the day, other than `exclude`: nearest the child's age, then one with a
+// worksheet when the family has a printer (so the worksheet gets used), then not done by this child before, then picked for the child's disability detail, then nearest difficulty,
 // then most shared interests. `printable: false` leaves out activities with a worksheet. Returns its id, or
 // undefined when none is suitable.
 export async function pickActivity(q, { childId, age, domain, difficulty, exclude = [], printable = true }) {
@@ -71,6 +71,7 @@ export async function pickActivity(q, { childId, age, domain, difficulty, exclud
     `SELECT a.id ${SUITABLE} AND a.domain = $3 AND a.id <> ALL($5::int[]) AND (a.printable IS NOT TRUE OR $6)
      ORDER BY
        ${AGE_GAP},
+       NOT (a.printable AND 'Yazıcı' = ANY(u.materials)),
        EXISTS (SELECT 1 FROM plan_days pd JOIN weekly_plans wp ON wp.id = pd.plan_id
                WHERE wp.child_id = c.id AND pd.activity_id = a.id)
          OR EXISTS (SELECT 1 FROM plan_day_activities pa JOIN weekly_plans wp ON wp.id = pa.plan_id

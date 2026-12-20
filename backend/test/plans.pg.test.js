@@ -661,7 +661,10 @@ test('worksheet: offered only with a printer, generated per family, or swapped f
     `INSERT INTO activities (title, domain, difficulty, min_age, max_age, instructions, printable)
      VALUES ('dil-kagit', $1, 3, 3, 6, 'Talimat', true) RETURNING id`, [LANG],
   );
-  t.after(() => pool.query('DELETE FROM activities WHERE id = $1', [printableId]));
+  t.after(async () => {
+    await pool.query('UPDATE plan_days SET activity_id = NULL WHERE activity_id = $1', [printableId]);
+    await pool.query('DELETE FROM activities WHERE id = $1', [printableId]);
+  });
   const { owner, partner, ids: [id] } = await family([child({ interests: ['Müzik'], developmentGoals: [LANG] })]);
   const other = await family([child({})]);
   replyWith(days([LANG, 3], [COG, 1], [LANG, 3], [GROSS, 2], [LANG, 3], [COG, 1], [LANG, 2]));
@@ -681,6 +684,10 @@ test('worksheet: offered only with a printer, generated per family, or swapped f
 
   await printer(['Oyun hamuru', 'Yazıcı']);
   assert.equal((await day()).activity.worksheet, true);
+  setToday('2026-12-21');
+  const preferred = await open(owner, id, '2026-12-21');
+  assert.equal(preferred.json().activity.title, 'dil-kagit', 'with a printer the activity with a worksheet comes first');
+  assert.equal(preferred.json().activity.worksheet, true);
   prompts.length = 0;
   geminiReply = async () => JSON.stringify({ kind: 'nokta-birlestir', shape: 'nota', title: 'Ne çıkacak?', note: 'Birlikte sayın.' });
   const sheet = await create(partner, { activityId: printableId, difficulty: 3 });
