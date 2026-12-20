@@ -181,6 +181,8 @@ body {
 .ma-brand { display: flex; align-items: center; gap: 8px; font-size: 28px; font-weight: 900; color: var(--duo-green); letter-spacing: -.5px; }
 .ma-brand img { height: 36px; }
 .ma-header--with-action { gap: 12px; }
+.ma-header__tools { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.ma-header__action.ma-theme-toggle { min-width: 44px; padding: 8px 10px; font-size: 18px; }
 .ma-header__action {
   flex: none; min-height: 44px; padding: 8px 12px;
   font-size: 13px; letter-spacing: .2px;
@@ -298,7 +300,8 @@ body {
   .ma-brand { font-size: 22px; }
   .ma-brand img { height: 28px; }
   .ma-header--with-action .ma-brand { min-width: 0; white-space: normal; }
-  .ma-profile-nav { max-width: 50%; line-height: 1.2; }
+  .ma-header__tools { max-width: 60%; }
+  .ma-profile-nav { min-width: 0; line-height: 1.2; }
 }
 @media (max-width: 360px) {
   .ma-header--with-action .ma-brand { font-size: 18px; }
@@ -529,26 +532,24 @@ body {
   .ma-day .ma-step, .ma-step__done, .ma-day .ma-step__done + .duo-title { animation: none; }
 }
 
-/* Dark mode follows the OS setting: only neutrals and pale tints change, brand colors and lips stay. */
-:root { color-scheme: light dark; }
-@media (prefers-color-scheme: dark) {
-  :root {
-    --duo-text: #f1f7fb;
-    --duo-text-muted: #afc0c9;
-    --duo-disabled: #6f8590;
-    --duo-border: #37464f;
-    --duo-surface: #202f36;
-    --duo-bg: #131f24;
-    --duo-green-bg: #233a1a;
-    --duo-blue-bg: #17394a;
-    --duo-red-bg: #40232a;
-    --duo-blue-dark: #4ba3e8;
-  }
-  .ma-profile {
-    --profile-blue-ink: var(--duo-blue-light);
-    --profile-green-ink: var(--duo-green-light);
-    --profile-red-ink: #ff9b9b;
-  }
-  .duo-feedback--correct { color: var(--duo-green); }
-  .duo-feedback--wrong   { color: var(--duo-red); }
+/* Dark mode: index.html and the header toggle set data-theme. Only neutrals and pale tints change; brand colors and lips stay. */
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --duo-text: #f1f7fb;
+  --duo-text-muted: #afc0c9;
+  --duo-disabled: #6f8590;
+  --duo-border: #37464f;
+  --duo-surface: #202f36;
+  --duo-bg: #131f24;
+  --duo-green-bg: #233a1a;
+  --duo-blue-bg: #17394a;
+  --duo-red-bg: #40232a;
+  --duo-blue-dark: #4ba3e8;
 }
+[data-theme='dark'] .ma-profile {
+  --profile-blue-ink: var(--duo-blue-light);
+  --profile-green-ink: var(--duo-green-light);
+  --profile-red-ink: #ff9b9b;
+}
+[data-theme='dark'] .duo-feedback--correct { color: var(--duo-green); }
+[data-theme='dark'] .duo-feedback--wrong   { color: var(--duo-red); }
