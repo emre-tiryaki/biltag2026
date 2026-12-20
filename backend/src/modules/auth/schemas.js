@@ -36,7 +36,7 @@ export const registration = {
   body: {
     type: 'object',
     additionalProperties: false,
-    required: ['email', 'password', 'firstName', 'lastName', 'role', 'birthDate', 'interests', 'materials', 'dailyMinutes', 'children', ...Object.keys(consentFields)],
+    required: ['email', 'password', 'firstName', 'lastName', 'role', 'birthDate', 'interests', 'materials', 'children', ...Object.keys(consentFields)],
     properties: {
       email,
       password,

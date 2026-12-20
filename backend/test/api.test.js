@@ -15,7 +15,6 @@ const signup = {
   birthDate: '1990-03-15',
   interests: [1],
   materials: ['Oyun hamuru'],
-  dailyMinutes: 25,
   children: [
     { name: ' Can ', gender: 'erkek', birthDate: '2020-05-01', school: 'anaokulu', disability: null, interests: [1, 2] },
     { name: 'Ela', gender: 'kiz', birthDate: '2017-09-10', school: null, disability: 'İşitme', disabilityDetail: 'İleri düzey', interests: [] },
@@ -232,7 +231,7 @@ test('register, login, me', async () => {
   assert.equal(db.tables.users[0].birth_date, '1990-03-15');
   assert.deepEqual(db.tables.children.map((child) => child.development_goals), [[], []]);
   assert.deepEqual(db.tables.children.map((child) => child.assessment_completed), [false, false]);
-  assert.equal(db.tables.users[0].daily_minutes, 25);
+  assert.equal(db.tables.users[0].daily_minutes, null);
   assert.ok(db.tables.users[0].consent_at instanceof Date);
   assert.equal(db.tables.users[0].consent_version, consent.consentVersion);
   assert.equal(db.tables.children.length, 2);
@@ -323,13 +322,13 @@ test('register validates and stores development goals for each child', async () 
   assert.deepEqual(db.tables.children.map((child) => child.development_goals), [firstGoals, secondGoals]);
 });
 
-test('register requires one family daily duration and accepts the daily limits', async () => {
+test('register accepts omitted family daily duration and validates legacy values', async () => {
   const db = fakeDb();
   const app = buildApp({ db, jwtSecret: 'test-secret' });
   const register = registrationRequests(app);
   const post = (dailyMinutes, patch = {}) => register({ ...signup, dailyMinutes, ...patch });
 
-  for (const invalid of [undefined, null, false, true, '25', -1, 1.5, 1441]) {
+  for (const invalid of [null, false, true, '25', -1, 1.5, 1441]) {
     assert.equal((await post(invalid)).statusCode, 400, String(invalid));
   }
   assert.equal(db.tables.users.length, 0);
@@ -337,8 +336,9 @@ test('register requires one family daily duration and accepts the daily limits',
 
   assert.equal((await post(0)).statusCode, 201);
   assert.equal((await post(1440, { email: 'family@example.com', partner: baba })).statusCode, 201);
-  assert.deepEqual(db.tables.users.map((user) => user.daily_minutes), [0, 1440, null]);
-  assert.equal(db.tables.children.length, 4);
+  assert.equal((await register({ ...signup, email: 'new-family@example.com', partner: { ...baba, email: 'new-partner@example.com' } })).statusCode, 201);
+  assert.deepEqual(db.tables.users.map((user) => user.daily_minutes), [0, 1440, null, null, null]);
+  assert.equal(db.tables.children.length, 6);
 });
 
 test('register rejects bad onboarding data and rolls back', async () => {
