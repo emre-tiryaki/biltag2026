@@ -57,9 +57,10 @@ test('mazeWalls draws the border and a wall wherever no passage is open', () => 
 });
 
 test('buildPrompt sends only age, interests and difficulty', () => {
-  const prompt = buildPrompt(input);
+  const prompt = buildPrompt({ ...input, parentInterests: ['Müzik'] });
   assert.match(prompt, /Çocuğun yaşı: 5/);
-  assert.match(prompt, /"Hayvanlar"/);
+  assert.match(prompt, /Çocuğun ilgi alanları \(öncelikli\): \["Hayvanlar"\]/);
+  assert.match(prompt, /Ebeveynlerin ilgi alanları: \["Müzik"\]/);
   for (const shape of SHAPES) assert.ok(prompt.includes(`"${shape.name}"`));
   for (const theme of MAZE_THEMES) assert.ok(prompt.includes(`"${theme.name}"`));
 });
@@ -112,6 +113,8 @@ test('fallbackChoice gives young children dots and matches interests', () => {
   assert.equal(fallbackChoice({ age: 3, interests: [] }).shape, SHAPES[0].name);
   assert.equal(fallbackChoice({ age: 6, interests: ['Spor'] }).shape, 'top');
   assert.equal(fallbackChoice({ age: 6, interests: ['Spor'] }).kind, 'labirent');
+  assert.equal(fallbackChoice({ age: 4, interests: [], parentInterests: ['Müzik'] }).shape, 'nota', 'parent interests when the child has none');
+  assert.equal(fallbackChoice({ age: 6, interests: ['Spor'], parentInterests: ['Müzik'] }).shape, 'top', 'the child comes first');
 });
 
 test('an activity that fixes the kind gets only that kind, from Gemini or the fallback', async () => {

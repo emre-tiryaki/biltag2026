@@ -22,19 +22,20 @@ const KIND_TEXT = {
 
 // input: what Gemini may see about the child, and the activity's kind when it fixes one.
 // Never add the name, birth date or disability.
-export function buildPrompt({ age, interests, difficulty, kind }) {
+export function buildPrompt({ age, interests, parentInterests = [], difficulty, kind }) {
   const kinds = kind ? [kind] : KINDS;
   return `Bir çocuk için yazdırılabilir bir çalışma kağıdı seç.
 
 Çocuğun yaşı: ${age}
-İlgi alanları: ${JSON.stringify(interests)}
+Çocuğun ilgi alanları (öncelikli): ${JSON.stringify(interests)}
+Ebeveynlerin ilgi alanları: ${JSON.stringify(parentInterests)}
 Zorluk (1 kolay, 3 zor): ${difficulty}
 
 Türler (yalnızca bunlar):
 ${kinds.map((k) => `- ${KIND_TEXT[k]}`).join('\n')}
 
 Kurallar:
-${kind ? '' : `- ${YOUNG_AGE} yaş ve altı için "nokta-birlestir" daha uygundur.\n`}- Şekli ya da temayı çocuğun ilgi alanlarına göre seç.
+${kind ? '' : `- ${YOUNG_AGE} yaş ve altı için "nokta-birlestir" daha uygundur.\n`}- Şekli ya da temayı önce çocuğun ilgi alanlarına göre seç; uyan yoksa ebeveynlerin ilgi alanlarına göre seç.
 - Başlık çocuğa hitap eden, en fazla ${MAX_TITLE_LENGTH} karakterlik Türkçe bir cümle olmalı. "nokta-birlestir" başlığında şeklin adını söyleme.
 - Not ebeveyne kağıdı nasıl kullanacağını anlatan, en fazla ${MAX_NOTE_LENGTH} karakterlik Türkçe bir metin olmalı.
 
@@ -57,10 +58,11 @@ function parseChoice(reply, kind) {
   return { kind: choice.kind, shape: choice.shape, title, note };
 }
 
-export function fallbackChoice({ age, interests, kind: fixed }) {
+export function fallbackChoice({ age, interests, parentInterests = [], kind: fixed }) {
   const kind = fixed ?? (age <= YOUNG_AGE ? 'nokta-birlestir' : 'labirent');
   const options = optionsOf(kind);
-  const pick = options.find((o) => o.tags.some((tag) => interests.includes(tag))) ?? options[0];
+  const matching = (list) => options.find((o) => o.tags.some((tag) => list.includes(tag)));
+  const pick = matching(interests) ?? matching(parentInterests) ?? options[0];
   return { kind, shape: pick.name, title: pick.title ?? DOTS_TITLE, note: DEFAULT_NOTE };
 }
 

@@ -22,3 +22,13 @@ export async function childInterests(q, childId) {
   );
   return rows.map((row) => row.name);
 }
+
+// Interests of every parent in the family: the owner (id = familyId) and the partners.
+export async function parentInterests(q, familyId) {
+  const { rows } = await q.query(
+    `SELECT DISTINCT i.id, i.name FROM user_interests ui JOIN users u ON u.id = ui.user_id JOIN interests i ON i.id = ui.interest_id
+     WHERE u.id = $1 OR u.family_id = $1 ORDER BY i.id`,
+    [familyId],
+  );
+  return rows.map((row) => row.name);
+}
