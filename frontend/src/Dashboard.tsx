@@ -10,6 +10,7 @@ import Resources from './worksheets/Resources';
 
 const childName = (child: ChildSummary) => child.name ?? 'Çocuğunuz';
 const iconOf = (domain: string) => DEVELOPMENT_GOALS.find((goal) => goal.name === domain)?.icon ?? '⭐';
+const MAX_GOALS = 3;
 const FEEDBACK = { kolay: '😎 Kolay geldi', uygun: '👍 Tam kararında', zor: '😅 Zor geldi' };
 
 export default function Dashboard({ request, email, onLogout, logoutPending, logoutError, onPasswordChanged }: {
@@ -107,7 +108,13 @@ export default function Dashboard({ request, email, onLogout, logoutPending, log
             <h3 className="ma-section-label">Gelişim hedefleri</h3>
             {child.developmentGoals.length > 0 ? (
               <ul className="ma-goal-list">
-                {child.developmentGoals.map((goal) => <li key={goal}>{goal}</li>)}
+                {child.developmentGoals.slice(0, MAX_GOALS).map((goal) => <li key={goal}>{goal}</li>)}
+                {child.developmentGoals.length > MAX_GOALS && (
+                  <li className="ma-goal-list__more" title={child.developmentGoals.slice(MAX_GOALS).join(', ')}>
+                    +{child.developmentGoals.length - MAX_GOALS}
+                    <span className="sr-only"> hedef daha: {child.developmentGoals.slice(MAX_GOALS).join(', ')}</span>
+                  </li>
+                )}
               </ul>
             ) : (
               <p className="duo-muted ma-goal-empty">
@@ -126,7 +133,7 @@ export default function Dashboard({ request, email, onLogout, logoutPending, log
                           <strong>{domain}</strong>
                           <span className="duo-muted"> · {count} etkinlik</span>
                           <ul className="ma-learned__recent">
-                            {recent.map((activity) => (
+                            {recent.slice(0, 1).map((activity) => (
                               <li key={activity.title}>{activity.title} <span className="ma-learned__feedback">{FEEDBACK[activity.feedback]}</span></li>
                             ))}
                           </ul>
