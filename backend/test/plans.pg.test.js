@@ -727,3 +727,34 @@ test('future days of the plan can be done early: opened, rated and continued', {
   assert.equal((await next(owner, id, '2026-12-25')).json().activity.title, 'dil-hamur');
   assert.equal((await open(owner, id, '2026-12-26')).statusCode, 404, 'outside the plan');
 });
+
+test('a finished plan is followed by the next 7 days at once', { skip }, async () => {
+  setToday('2026-12-19');
+  const { owner, partner, ids: [id] } = await family([child({ interests: ['Müzik'], developmentGoals: [LANG] })]);
+  replyWith(days([LANG, 3], [COG, 1], [LANG, 3], [GROSS, 2], [LANG, 3], [COG, 1], [LANG, 2]));
+  const first = (await getPlan(owner, id)).json();
+  const find = (headers = owner) => app.inject({ url: `/api/children/${id}/weekly-plan`, headers });
+  for (const { date } of first.days.slice(0, 6)) {
+    await open(owner, id, date);
+    await rate(owner, id, date, 'uygun');
+  }
+  // the last day counts as done with a rated earlier activity, even while a new one is unrated
+  await open(owner, id, '2026-12-25');
+  await rate(owner, id, '2026-12-25', 'uygun');
+  assert.equal((await next(owner, id, '2026-12-25')).statusCode, 200);
+  assert.equal((await find()).statusCode, 404, 'a finished plan is not current');
+
+  const both = await Promise.all([getPlan(owner, id), getPlan(partner, id)]);
+  const second = both[0].json();
+  assert.equal(second.startDate, '2026-12-26', 'starts after the finished plan: no overlap');
+  assert.equal(both[1].json().id, second.id, 'parents asking at once get one plan');
+  assert.equal((await find(partner)).json().id, second.id);
+  assert.equal((await open(owner, id, '2026-12-26')).statusCode, 200, 'its days can be opened now');
+  assert.equal((await open(owner, id, '2026-12-25')).json().activity.title, (await open(partner, id, '2026-12-25')).json().activity.title,
+    'the finished plan’s days stay reachable');
+
+  // once the dates pass, a plan starts from today as before
+  setToday('2027-01-10');
+  assert.equal((await find()).statusCode, 404);
+  assert.equal((await getPlan(owner, id)).json().startDate, '2027-01-10');
+});

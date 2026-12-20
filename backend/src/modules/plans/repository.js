@@ -87,16 +87,21 @@ export async function pickActivity(q, { childId, age, domain, difficulty, exclud
   return rows[0]?.id;
 }
 
-// Plans never overlap, so at most one covers a date.
-export async function findPlanCovering(q, childId, date) {
+// The child's newest plan that covers today or starts later: a plan finished early is followed by
+// the next week's plan right away. Plans never overlap. `complete`: every day has a rated activity.
+export async function findCurrentPlan(q, childId, today) {
   const { rows: [plan] } = await q.query(
-    `SELECT id, start_date::text AS start_date FROM weekly_plans
-     WHERE child_id = $1 AND start_date <= $2::date AND start_date > $2::date - 7`,
-    [childId, date],
+    `SELECT p.id, p.start_date::text AS start_date,
+       NOT EXISTS (SELECT 1 FROM plan_days d WHERE d.plan_id = p.id AND d.feedback IS NULL
+         AND NOT EXISTS (SELECT 1 FROM plan_day_activities x WHERE x.plan_id = d.plan_id AND x.date = d.date)) AS complete
+     FROM weekly_plans p
+     WHERE p.child_id = $1 AND p.start_date > $2::date - 7
+     ORDER BY p.start_date DESC LIMIT 1`,
+    [childId, today],
   );
   if (!plan) return undefined;
   const { rows } = await q.query(`SELECT ${DAY_COLUMNS} WHERE d.plan_id = $1 ORDER BY d.date`, [plan.id]);
-  return { id: plan.id, startDate: plan.start_date, days: rows.map(toDay) };
+  return { id: plan.id, startDate: plan.start_date, complete: plan.complete, days: rows.map(toDay) };
 }
 
 // Every finished activity of these children, newest first: current ones once rated, then the

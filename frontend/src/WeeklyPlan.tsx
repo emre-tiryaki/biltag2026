@@ -120,7 +120,10 @@ export default function WeeklyPlan({ request, childId, name, onClose }: {
       method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ feedback }),
     });
     if (!response.ok) return false;
-    replaceDay(await response.json());
+    const rated: PlanDay = await response.json();
+    const days = plan.days.map((d) => d.date === rated.date ? rated : d);
+    // every day done: the backend starts the next plan, after a new check-in
+    setPlan(days.every((d) => finishedCount(d) > 0) ? null : { ...plan, days });
     setOpenDate(undefined);
     return true;
   }} makeWorksheet={async () => {

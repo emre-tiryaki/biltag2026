@@ -19,8 +19,8 @@ Giriş ve kayıt, her uç nokta için IP başına dakikada 5 istek kabul eder. S
 
 Haftalık gelişim planı (oturum gerektirir, ayrıntılar `docs/database.md`):
 
-- `GET /api/children/:id/weekly-plan`: Bugünü kapsayan planı döner. Yoksa `404`, plan oluşturmaz.
-- `POST /api/children/:id/weekly-plan`: Bugünü kapsayan 7 günlük planı döner. Yoksa oluşturur. İsteğe bağlı gövde `{ "checkIn": { "energy", "preference", "challenge" } }` ebeveynin ön test cevaplarını Gemini'ye iletir.
+- `GET /api/children/:id/weekly-plan`: Güncel planı döner. Yoksa ya da 7 günün hepsi bitmişse `404`, plan oluşturmaz.
+- `POST /api/children/:id/weekly-plan`: Güncel 7 günlük planı döner. Yoksa bugünden başlayan planı oluşturur. Önceki plan erken bitmişse sıradaki plan onun bittiği günün ertesinden başlar. İsteğe bağlı gövde `{ "checkIn": { "energy", "preference", "challenge" } }` ebeveynin ön test cevaplarını Gemini'ye iletir.
 - `POST /api/children/:id/weekly-plan/days/:date/activity`: O günü açar. Etkinlik ilk açılışta seçilir ve güne sabitlenir.
 - `PUT /api/children/:id/weekly-plan/days/:date/feedback`: `{ "feedback": "kolay" | "uygun" | "zor" }` alır.
 - `POST /api/children/:id/weekly-plan/days/:date/plain-activity`: Çalışma kağıdı istemeyen ebeveyne aynı alandan kağıtsız bir etkinlik verir.

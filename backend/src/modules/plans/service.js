@@ -3,7 +3,7 @@ import { addDays, ageOn } from '../../shared/dates.js';
 import { AppError, conflict, notFound } from '../../shared/errors.js';
 import * as children from '../children/repository.js';
 import { DEVELOPMENT_GOALS } from '../development/domain.js';
-import { draftPlan } from './planner.js';
+import { draftPlan, PLAN_LENGTH } from './planner.js';
 import * as plans from './repository.js';
 
 const FEEDBACK_WINDOW_DAYS = 14;
@@ -15,19 +15,23 @@ async function childInFamily(db, childId, familyId) {
   return child;
 }
 
-// The plan covering today, without creating one.
+const planView = ({ complete, ...plan }) => plan;
+
+// The current plan, without creating one. A finished plan is no longer current.
 export async function findPlan({ db, childId, familyId, today }) {
   await childInFamily(db, childId, familyId);
-  const plan = await plans.findPlanCovering(db, childId, today);
-  if (!plan) throw notFound('No plan for this week');
-  return plan;
+  const plan = await plans.findCurrentPlan(db, childId, today);
+  if (!plan || plan.complete) throw notFound('No plan for this week');
+  return planView(plan);
 }
 
-// Returns the plan covering today, creating it when there is none.
+// Returns the current plan, creating it when there is none. A finished plan is followed by
+// the next 7 days at once, so plans never overlap.
 export async function currentPlan({ db, childId, familyId, today, checkIn, ask, log }) {
   const child = await childInFamily(db, childId, familyId);
-  const existing = await plans.findPlanCovering(db, childId, today);
-  if (existing) return existing;
+  const existing = await plans.findCurrentPlan(db, childId, today);
+  if (existing && !existing.complete) return planView(existing);
+  const startDate = existing ? addDays(existing.startDate, PLAN_LENGTH) : today;
 
   const age = ageOn(child.birthDate, today);
   const suitable = await plans.suitableDomains(db, childId);
@@ -40,8 +44,8 @@ export async function currentPlan({ db, childId, familyId, today, checkIn, ask, 
   // Gemini runs outside the transaction so no pooled connection waits on it
   const days = await draftPlan({ ask, input: { age, feedback, checkIn }, rules, log });
   // a concurrent request for the same child may have inserted first; both then return that plan
-  await withTransaction(db, (tx) => plans.insertPlan(tx, { childId, startDate: today, days }));
-  return plans.findPlanCovering(db, childId, today);
+  await withTransaction(db, (tx) => plans.insertPlan(tx, { childId, startDate, days }));
+  return planView(await plans.findCurrentPlan(db, childId, today));
 }
 
 // Pins an activity to a day of the plan on first open and returns the day. Future days may be done early.
