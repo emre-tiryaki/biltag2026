@@ -3,6 +3,7 @@ import { badRequest, conflict, notFound } from '../../shared/errors.js';
 import { childTooCloseInAge, invalidChildAge, invalidParentAge } from '../../shared/family-rules.js';
 import { replaceInterests as replaceParentInterests } from '../auth/repository.js';
 import { createParent } from '../auth/service.js';
+import { countKnownMaterials } from '../catalog/repository.js';
 import { replaceInterests as replaceChildInterests } from '../children/repository.js';
 import { detailMismatch } from '../children/schemas.js';
 import { childProfile } from '../children/service.js';
@@ -17,10 +18,10 @@ async function getParent(q, userId) {
 
 export async function getProfile(db, userId) {
   const { familyId, parent } = await getParent(db, userId);
-  const [partner, children] = await Promise.all([
-    profiles.findPartner(db, familyId, userId), profiles.listChildren(db, familyId),
+  const [partner, children, materials] = await Promise.all([
+    profiles.findPartner(db, familyId, userId), profiles.listChildren(db, familyId), profiles.findMaterials(db, familyId),
   ]);
-  return { parent, partner, children };
+  return { parent, partner, children, materials };
 }
 
 async function editProfile(db, userId, edit) {
@@ -54,6 +55,15 @@ export async function saveParent(db, userId, changes, today) {
     await profiles.updateParent(tx, userId, updated);
     if (changes.interests !== undefined) await replaceParentInterests(tx, userId, changes.interests);
     return updated;
+  });
+}
+
+// Either parent may change the family's home materials.
+export async function saveMaterials(db, userId, materials) {
+  if ((await countKnownMaterials(db, materials)) !== materials.length) throw badRequest('Unknown material');
+  return editProfile(db, userId, async (tx, familyId) => {
+    await profiles.updateMaterials(tx, familyId, materials);
+    return { materials };
   });
 }
 

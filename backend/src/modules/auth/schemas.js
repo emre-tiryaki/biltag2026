@@ -6,6 +6,8 @@ export const credentials = {
   body: { type: 'object', required: ['email', 'password'], properties: { email, password } },
 };
 
+export const materialNames = { type: 'array', maxItems: 30, uniqueItems: true, items: { type: 'string', minLength: 1, maxLength: 50 } };
+
 export const parentProfileFields = {
   firstName: name,
   lastName: name,
@@ -43,7 +45,7 @@ export const registration = {
       dailyMinutes: { type: 'integer', minimum: 0, maximum: 1440 },
       // optional second parent who logs in separately but sees the same children
       partner: partnerInput,
-      materials: { type: 'array', maxItems: 30, uniqueItems: true, items: { type: 'string', minLength: 1, maxLength: 50 } },
+      materials: materialNames,
       children: { type: 'array', minItems: 1, maxItems: 10, items: childInput },
     },
   },

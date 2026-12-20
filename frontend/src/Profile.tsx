@@ -36,7 +36,7 @@ type Child = {
   interests: number[];
 };
 type Partner = { email: string; firstName: string | null; lastName: string | null; role: string | null; invitationPending: boolean };
-type FamilyProfile = { parent: Parent; partner: Partner | null; children: Child[] };
+type FamilyProfile = { parent: Parent; partner: Partner | null; children: Child[]; materials: string[] };
 type Interest = { id: number; name: string; icon: string };
 type Changes = Record<string, string | null | number[]>;
 
@@ -55,6 +55,7 @@ export default function Profile({ request, onClose, onChildSaved, onPasswordChan
 }) {
   const [profile, setProfile] = useState<FamilyProfile>();
   const [interests, setInterests] = useState<Interest[]>([]);
+  const [materials, setMaterials] = useState<Interest[]>([]);
   const [childId, setChildId] = useState<number>();
   const [loadingError, setLoadingError] = useState(false);
   const [attempt, setAttempt] = useState(0);
@@ -67,10 +68,11 @@ export default function Profile({ request, onClose, onChildSaved, onPasswordChan
       if (!response.ok) throw new Error('Profile load failed');
       return response.json();
     };
-    Promise.all([load('/api/profile'), load('/api/interests')])
-      .then(([data, options]) => {
+    Promise.all([load('/api/profile'), load('/api/interests'), load('/api/materials')])
+      .then(([data, options, materialOptions]) => {
         setProfile(data);
         setInterests(options);
+        setMaterials(materialOptions);
       })
       .catch(() => {
         if (!controller.signal.aborted) setLoadingError(true);
@@ -154,6 +156,10 @@ export default function Profile({ request, onClose, onChildSaved, onPasswordChan
             </fieldset>
             <ProfileForm key={childId ?? 'parent'} person={person} interests={interests} saving={saving}
               onSave={(changes) => save(person, changes)} />
+            {childId === undefined && (
+              <MaterialsForm selected={profile.materials} options={materials} request={request}
+                onSaved={(saved) => setProfile((current) => current && ({ ...current, materials: saved }))} />
+            )}
             {childId === undefined && (profile.partner
               ? <PartnerCard partner={profile.partner} request={request}
                   onEmailChanged={(email) => setProfile((current) => current?.partner
@@ -260,6 +266,71 @@ function ProfileForm({ person, interests, saving, onSave }: {
           </p>
         )}
         <button className="duo-btn duo-btn--primary duo-btn--block" type="submit">{saving ? 'Kaydediliyor…' : 'Kaydet'}</button>
+      </fieldset>
+    </form>
+  );
+}
+
+// Home materials belong to the whole family; activities are only planned with what is at home.
+function MaterialsForm({ selected, options, request, onSaved }: {
+  selected: string[]; options: Interest[]; request: typeof apiRequest; onSaved: (materials: string[]) => void;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [status, setStatus] = useState<'idle' | 'unchanged' | 'saved'>('idle');
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setError('');
+    setStatus('idle');
+    const next = new FormData(event.currentTarget).getAll('materials').map(String);
+    if (next.length === selected.length && next.every((name) => selected.includes(name))) {
+      setStatus('unchanged');
+      return;
+    }
+    setBusy(true);
+    try {
+      const response = await request('/api/profile/materials', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ materials: next }),
+      });
+      if (!response.ok) {
+        setError(response.status === 400 ? 'Malzemelerden biri artık kullanılamıyor. Sayfayı yeniden açıp dener misin?' : saveError);
+        return;
+      }
+      onSaved((await response.json()).materials);
+      setStatus('saved');
+    } catch {
+      setError(saveError);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form onSubmit={submit} onChange={() => { setError(''); setStatus('idle'); }}>
+      <fieldset className="duo-card ma-profile-fields" disabled={busy}>
+        <legend>Evdeki malzemeler</legend>
+        <p className="duo-muted ma-profile-hint">Etkinlikleri sadece evinizde olan malzemelerle öneriyoruz. Hiçbiri yoksa boş bırakabilirsin.</p>
+        <div className="ma-profile-interests">
+          <div className="ma-profile-interests__options">
+            {options.map(({ id, name, icon }) => (
+              <label className="duo-choice" key={id}>
+                <span className="ma-profile-interests__icon" aria-hidden="true">{icon}</span>
+                <span>{name}</span>
+                <input type="checkbox" name="materials" value={name} defaultChecked={selected.includes(name)} />
+              </label>
+            ))}
+          </div>
+        </div>
+        {error && <p className="ma-profile-feedback duo-feedback--wrong" role="alert">{error}</p>}
+        {status !== 'idle' && (
+          <p className={`ma-profile-feedback${status === 'saved' ? ' duo-feedback--correct' : ''}`} role="status">
+            {status === 'saved' ? 'Harika! Malzemeler güncellendi.' : 'Kaydedilecek değişiklik yok.'}
+          </p>
+        )}
+        <button className="duo-btn duo-btn--primary duo-btn--block" type="submit">{busy ? 'Kaydediliyor…' : 'Malzemeleri kaydet'}</button>
       </fieldset>
     </form>
   );

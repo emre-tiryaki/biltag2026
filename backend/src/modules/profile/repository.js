@@ -57,6 +57,16 @@ export async function updateParent(q, userId, { firstName, lastName, birthDate, 
   );
 }
 
+// Home materials live on the family owner's row, whose id is the familyId.
+export async function findMaterials(q, familyId) {
+  const { rows: [family] } = await q.query('SELECT materials FROM users WHERE id = $1', [familyId]);
+  return family?.materials ?? [];
+}
+
+export async function updateMaterials(q, familyId, materials) {
+  await q.query('UPDATE users SET materials = $1 WHERE id = $2', [materials, familyId]);
+}
+
 export async function updateChild(q, familyId, childId, { name, gender, birthDate, school, disability, disabilityDetail }) {
   const { rows: [child] } = await q.query(
     `UPDATE children SET name = $1, gender = $2, birth_date = $3, school = $4, disability = $5, disability_detail = $6
