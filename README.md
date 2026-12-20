@@ -1,6 +1,6 @@
 # MinikAdım
 
-Yığın: React + TypeScript (Vite) frontend, Fastify backend, PostgreSQL. Hepsi Docker Compose ile çalışır.
+Yığın: React + TypeScript (Vite) frontend, React Native (Expo) mobil uygulama, Fastify backend, PostgreSQL. Hepsi Docker Compose ile çalışır.
 
 ## Çalıştırma
 
@@ -27,6 +27,20 @@ Haftalık gelişim planı (oturum gerektirir, ayrıntılar `docs/database.md`):
 - `POST /api/children/:id/worksheets`: `{ "activityId", "difficulty" }` alır. Ailede `Yazıcı` materyali varsa yazdırılabilir etkinlik için noktaları birleştir ya da labirent kağıdı üretir. Kağıtlar yalnızca tarayıcıda saklanır ve Kaynaklar sayfasında listelenir.
 
 Plan kararlarını Gemini verir; `GEMINI_API_KEY` boşsa ya da Gemini hata verirse plan yapay zekasız oluşturulur.
+
+## Mobil uygulama
+
+`mobile/` web uygulamasının React Native (Expo) sürümüdür ve aynı özellikleri içerir: giriş, kayıt sihirbazı, aile hesabı onayı, şifre sıfırlama ve davet, gelişim testi, haftalık plan ve etkinlik adımları, profil, malzemeler ve çalışma kağıtları. Kağıtlar cihazda saklanır ve sistemin yazdırma penceresinden basılır.
+
+```sh
+docker compose up --build   # backend ve web proxy'si açık olmalı
+cd mobile && npm ci
+npx expo start              # Expo Go ile QR kodu okut
+```
+
+Uygulama istekleri web frontend'in `/api` proxy'sine gönderir. Geliştirmede bu adres Metro'yu çalıştıran makinenin `:5173` portudur. Başka bir sunucu için `EXPO_PUBLIC_API_URL` kullanılır, örneğin `EXPO_PUBLIC_API_URL=https://ornek.com`. Oturum, web'deki `HttpOnly` çereziyle aynıdır ve cihazın çerez deposunda tutulur.
+
+Doğrulama, profil seçenekleri, quiz akışı ve çalışma kağıdı mantığı `frontend/src` içinden paylaşılır. Etkinlik animasyonları web sahnelerinden üretilir. `frontend/src/scenes` değişince `cd mobile && npm run build:scenes` çalıştırılır (frontend bağımlılıkları kurulu olmalı). Kontroller: `npm run typecheck`, `npm run lint`, `npm test`.
 
 > Aşağıdaki kurallar yığından bağımsızdır ve her katkıda geçerlidir.
 
