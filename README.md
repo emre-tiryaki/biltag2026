@@ -1,4 +1,4 @@
-# biltag2026
+# MinikAdım
 
 Yığın: React + TypeScript (Vite) frontend, Fastify backend, PostgreSQL. Hepsi Docker Compose ile çalışır.
 
