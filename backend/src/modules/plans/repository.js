@@ -84,16 +84,21 @@ export async function findPlanCovering(q, childId, date) {
   return { id: plan.id, startDate: plan.start_date, days: rows.map(toDay) };
 }
 
-// Days of each child's plan covering `date`, and how many have a finished activity.
-export async function weekProgress(q, childIds, date) {
+// Every finished activity of these children, newest first: current ones once rated, then the
+// day's earlier ones in reverse order.
+export async function finishedActivities(q, childIds) {
   const { rows } = await q.query(
-    `SELECT p.child_id, count(*)::int AS total,
-       (count(*) FILTER (WHERE d.feedback IS NOT NULL OR EXISTS (
-         SELECT 1 FROM plan_day_activities x WHERE x.plan_id = d.plan_id AND x.date = d.date)))::int AS done
-     FROM weekly_plans p JOIN plan_days d ON d.plan_id = p.id
-     WHERE p.child_id = ANY($1::int[]) AND p.start_date <= $2::date AND p.start_date > $2::date - 7
-     GROUP BY p.child_id`,
-    [childIds, date],
+    `SELECT p.child_id, a.domain, a.title, f.feedback
+     FROM weekly_plans p
+     JOIN (
+       SELECT plan_id, date, activity_id, feedback, id AS ord FROM plan_day_activities
+       UNION ALL
+       SELECT plan_id, date, activity_id, feedback, 2147483647 FROM plan_days WHERE feedback IS NOT NULL
+     ) f ON f.plan_id = p.id
+     JOIN activities a ON a.id = f.activity_id
+     WHERE p.child_id = ANY($1::int[])
+     ORDER BY f.date DESC, f.ord DESC`,
+    [childIds],
   );
   return rows;
 }

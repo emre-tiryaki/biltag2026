@@ -480,10 +480,10 @@ test('registration and retakes persist completion and parent goals per child wit
   assert.equal(profileResponse.statusCode, 200);
   const [older, younger] = profileResponse.json();
   assert.deepEqual(older, {
-    id: first.id, name: first.name, age: 18, assessmentCompleted: true, developmentGoals: [selectedGoal], weekProgress: null,
+    id: first.id, name: first.name, age: 18, assessmentCompleted: true, developmentGoals: [selectedGoal], learned: [],
   });
   assert.deepEqual(younger, {
-    id: second.id, name: second.name, age: 0, assessmentCompleted: true, developmentGoals: [], weekProgress: null,
+    id: second.id, name: second.name, age: 0, assessmentCompleted: true, developmentGoals: [], learned: [],
   });
 
   const retake = (auth, answers = Array(12).fill(null)) => app.inject({
