@@ -57,8 +57,8 @@ export function LinkButton({ title, onPress, disabled, style }: {
 }) {
   const { colors } = useTheme();
   return (
-    <Pressable onPress={onPress} disabled={disabled} accessibilityRole="button" accessibilityState={{ disabled: !!disabled }}
-      hitSlop={8} style={({ pressed }) => [styles.link, pressed && { opacity: 0.6 }, style]}>
+    <Pressable onPress={onPress} disabled={disabled} accessibilityRole="button" accessibilityLabel={title}
+      accessibilityState={{ disabled: !!disabled }} hitSlop={8} style={({ pressed }) => [styles.link, pressed && { opacity: 0.6 }, style]}>
       <Txt weight={800} style={[styles.title, { color: disabled ? colors.disabled : colors.blue }]}>{upperTr(title)}</Txt>
     </Pressable>
   );
