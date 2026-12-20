@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import Register from './Register';
 import Dashboard from './Dashboard';
 import AppHeader from './AppHeader';
+import AccountAccess, { readAccountLink } from './AccountAccess';
 import { apiRequest } from './api';
 import ConsentFields, { documentsChanged, useConsent } from './Consent';
 
@@ -17,6 +18,9 @@ export default function App() {
   const [me, setMe] = useState<Identity | null>(null);
   const [loadingSession, setLoadingSession] = useState(true);
   const [registering, setRegistering] = useState(false);
+  const [accountLink, setAccountLink] = useState(readAccountLink);
+  const [forgotPassword, setForgotPassword] = useState(false);
+  const [passwordChanged, setPasswordChanged] = useState(false);
   const [error, setError] = useState('');
   const [logoutPending, setLogoutPending] = useState(false);
   const [logoutError, setLogoutError] = useState('');
@@ -40,9 +44,22 @@ export default function App() {
     return () => controller.abort();
   }, []);
 
+  useEffect(() => {
+    function handleAccountLink() {
+      const link = readAccountLink();
+      if (!link) return;
+      setAccountLink(link);
+      window.history.replaceState(null, '', window.location.pathname + window.location.search);
+    }
+    handleAccountLink();
+    window.addEventListener('hashchange', handleAccountLink);
+    return () => window.removeEventListener('hashchange', handleAccountLink);
+  }, []);
+
   function signIn(identity: Identity) {
     setMe(identity);
     setRegistering(false);
+    setPasswordChanged(false);
     setLogoutError('');
   }
 
@@ -82,7 +99,11 @@ export default function App() {
     signIn(data);
   }
 
+  if (accountLink) return <AccountAccess key={`${accountLink.purpose}:${accountLink.token}`} link={accountLink} onClose={() => window.location.reload()} />;
+
   if (loadingSession) return <main className="ma-main"><p role="status">Oturum kontrol ediliyor…</p></main>;
+
+  if (forgotPassword) return <AccountAccess onClose={() => setForgotPassword(false)} />;
 
   if (registering) return <Register onSignedIn={(email) => signIn({ email })} onClose={() => setRegistering(false)} />;
 
@@ -90,6 +111,7 @@ export default function App() {
     onLogout={logout} logoutPending={logoutPending} logoutError={logoutError} />;
 
   if (me) return <Dashboard request={sessionRequest} email={me.email} onLogout={logout}
+    onPasswordChanged={() => { setMe(null); setPasswordChanged(true); setError(''); }}
     logoutPending={logoutPending} logoutError={logoutError} />;
 
   return (
@@ -97,6 +119,7 @@ export default function App() {
       <AppHeader />
       <main className="ma-main">
         <h1 className="duo-title">Tekrar hoş geldin!</h1>
+        {passwordChanged && <p className="duo-muted" role="status">Şifren değişti. Yeni şifrenle giriş yapabilirsin.</p>}
         <form onSubmit={submit}>
           <label className="duo-field">
             <span className="sr-only">E-posta</span>
@@ -130,6 +153,7 @@ export default function App() {
             Giriş yap
           </button>
         </form>
+        <button type="button" className="duo-link" onClick={() => setForgotPassword(true)}>Şifremi unuttum</button>
         <button className="duo-link" onClick={() => setRegistering(true)}>
           Hesabın yok mu? Kayıt ol
         </button>

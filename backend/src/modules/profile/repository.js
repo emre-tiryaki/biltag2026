@@ -12,7 +12,8 @@ export async function findParent(q, userId) {
 // The family's other parent, if any.
 export async function findPartner(q, familyId, userId) {
   const { rows: [partner] } = await q.query(
-    `SELECT email, first_name AS "firstName", last_name AS "lastName", role
+    `SELECT email, first_name AS "firstName", last_name AS "lastName", role,
+            family_id IS NOT NULL AND email_verified_at IS NULL AS "invitationPending"
      FROM users WHERE (id = $1 OR family_id = $1) AND id <> $2`,
     [familyId, userId],
   );

@@ -46,18 +46,33 @@ Modüller: `auth` (kayıt, giriş, oturum doğrulama, çıkış), `catalog` (ilg
 - `GET /api/me` geçerli oturum için `{ email, familyId }` döndürür. Onayı eksik ikinci ebeveyne `{ email, consentRequired: true }` döner ve aile verisi uçları `403` verir. Oturum yoksa, süresi dolduysa veya kullanıcı silindiyse `401` döner.
 - `POST /api/consent` ikinci ebeveynin oturumunda aynı üç onay alanını alır ve `204` döner. Tekrar gönderim ilk onay kaydını değiştirmez.
 - `POST /api/logout` geçerli oturumu PostgreSQL'den siler, çerezin süresini bitirir ve `204` döndürür. Oturum süresi geçmişse de çerezi temizler.
-- Kayıt, giriş, çıkış ve oturum gerektiren yazma istekleri aynı origin üzerinden `X-Biltag-Request: 1` başlığıyla gönderilir. Bu başlık, CORS erişimi verilmeyen origin'lerden gelen tarayıcı isteklerine karşı `SameSite=Strict` çerezini tamamlar.
+- `POST /api/account/invitation/accept` gövdesinde `{ token, password }` alır. Davet doğrulanınca ikinci ebeveynin şifresini kaydeder ve `204` döndürür. Ebeveyn girişten sonra kendi onayını verir.
+- `POST /api/account/invitation/resend` aile sahibinin oturumunda bekleyen daveti yeniden gönderir ve `204` döndürür.
+- `PATCH /api/account/invitation` aile sahibinin oturumunda bekleyen davetin adresini `{ email }` ile düzeltir ve yeni adrese davet gönderir. Önceki bağlantı geçersiz olur. Yanıt güncel `{ email }` alanını içerir.
+- `POST /api/account/password/forgot` gövdesinde `{ email }` alır ve hesap durumundan bağımsız olarak `202` döndürür. Bekleyen ikinci ebeveyne davet, etkin hesaba sıfırlama bağlantısı gönderir.
+- `POST /api/account/password/reset` gövdesinde `{ token, password }` alır. `POST /api/account/password/change` geçerli oturumda `{ currentPassword, password }` alır. Başarıda ikisi de `204` döndürür ve ilgili hesabın tüm oturumlarını sonlandırır.
+- Yazma istekleri aynı origin üzerinden `X-Biltag-Request: 1` başlığıyla gönderilir. Bu başlık, CORS erişimi verilmeyen origin'lerden gelen tarayıcı isteklerine karşı `SameSite=Strict` çerezini tamamlar.
 
 PostgreSQL'de tutulan oturum kaydı, çıkışın tüm backend örneklerinde geçerli olmasını sağlar. JWT oturum kimliğini taşır. Güncel kullanıcı ve aile bilgisi her korumalı istekte veritabanından okunur. Çerez `HttpOnly` ve `Path=/api` niteliklerini taşır. `NODE_ENV=production` çerezi `Secure` yapar. Diğer HTTPS kurulumlarında `SESSION_COOKIE_SECURE=true` ayarlayın. HTTP üzerinden yerel geliştirme varsayılan olarak desteklenir.
 
 Üretimde `CONSENT_CONTROLLER_NAME`, `CONSENT_CONTROLLER_CONTACT` ve `CONSENT_DOCUMENT_VERSION` zorunludur. Yayından önce `src/modules/auth/consent.js` içindeki taslak metinleri gerçek veri işleme ve aktarım koşullarına göre gözden geçirin. Metinler veya veri sorumlusu bilgileri değiştiğinde sürümü güncelleyin ve önceki sürümün metinlerini arşivleyin.
 
+### Hesap e-postaları
+
+`SMTP_HOST`, `SMTP_FROM` ve `APP_ORIGIN` üretimde zorunludur. Backend bu ayarları migration'dan önce kontrol eder. `APP_ORIGIN` kullanıcıların uygulamayı açtığı adres olmalıdır ve üretimde HTTPS gerektirir. `SMTP_PORT` varsayılan olarak 587'dir. 465'te doğrudan TLS, diğer portlarda STARTTLS kullanılır. Sağlayıcı kimlik doğrulaması istiyorsa `SMTP_USER` ile `SMTP_PASSWORD` değerlerini birlikte doldurun. [Nodemailer SMTP ayarları](https://nodemailer.com/smtp)
+
+Yerel geliştirmede SMTP isteğe bağlıdır. İlk gönderim başarısızsa aile sahibi kaydını tamamlar ve ikinci ebeveyn doğrulama bekler. E-posta gönderimi düzeldiğinde aile sahibi profilden daveti yeniden gönderebilir.
+
+Önceden eklenen ikinci ebeveynler de yeni bağlantıyla e-postalarını doğrular, kendi şifrelerini belirler ve yeniden onay verir. Hesap sahibi daveti profilden gönderebilir. İkinci ebeveyn giriş ekranındaki **Şifremi unuttum** seçeneğiyle de bağlantı isteyebilir. Doğrulamadan önce ikinci ebeveynin eski oturumu ve şifresi erişim sağlamaz.
+
+Davet bağlantısı 24 saat, sıfırlama bağlantısı 30 dakika geçerlidir. Her bağlantı tek kullanımlıktır. Yeni bağlantı bir öncekinin yerini alır. Aynı hesap ve işlem için bir dakikada en fazla bir bağlantı gönderilir. [OWASP şifre sıfırlama rehberi](https://cheatsheetseries.owasp.org/cheatsheets/Forgot_Password_Cheat_Sheet.html)
+
 ## Profil (`profile`)
 
 Profil istekleri oturum belirteci gerektirir. Aile üyeliği veritabanından alınır ve yanıtlar önbelleğe alınmaz.
 
-- `GET /api/profile` giriş yapan ebeveyni, ailedeki diğer ebeveyni (`partner`: `email`, `firstName`, `lastName`, `role` ya da `null`) ve ailenin çocuklarını düzenleme alanlarıyla birlikte döndürür.
-- `POST /api/profile/partner` tek ebeveynle kayıt olmuş aileye kayıttaki `partner` alanlarıyla (`email`, `password`, `firstName`, `lastName`, `birthDate`, `interests`) ikinci ebeveyni ekler ve `201` ile `partner` bilgisini döndürür. Rolü giriş yapan ebeveynin karşıtıdır. Ailede zaten iki ebeveyn varsa veya e-posta kayıtlıysa `409` döner.
+- `GET /api/profile` giriş yapan ebeveyni, ailedeki diğer ebeveyni (`partner`: `email`, `firstName`, `lastName`, `role`, `invitationPending` ya da `null`) ve ailenin çocuklarını düzenleme alanlarıyla birlikte döndürür.
+- `POST /api/profile/partner` tek ebeveynle kayıt olmuş aileye kayıttaki `partner` alanlarıyla (`email`, `firstName`, `lastName`, `birthDate`, `interests`) ikinci ebeveyni davet eder ve `201` ile `partner` bilgisini döndürür. Rolü giriş yapan ebeveynin karşıtıdır. Ailede zaten iki ebeveyn varsa veya e-posta kayıtlıysa `409` döner.
 - `PATCH /api/profile` giriş yapan ebeveynin `firstName`, `lastName`, `birthDate`, `role` ve `interests` alanlarını günceller ve ebeveyn bilgilerini döndürür.
 - `PATCH /api/profile/children/:id` aileye ait çocuğun `name`, `gender`, `birthDate`, `school`, `disability` ve `interests` alanlarını günceller ve `GET /api/children` ile aynı biçimde bir çocuk özeti döndürür. Aile dışındaki çocuklar için `404` döner.
 

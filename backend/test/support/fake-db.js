@@ -1,6 +1,6 @@
 // In-memory stand-in for the queries the app runs.
 export function fakeDb() {
-  const t = { users: [], userInterests: [], children: [], childInterests: [], sessions: [] };
+  const t = { users: [], userInterests: [], children: [], childInterests: [], sessions: [], accountLinks: [] };
   const interests = [{ id: 1, name: 'Müzik', icon: '🎵' }, { id: 2, name: 'Resim', icon: '🎨' }];
   const materials = [{ id: 1, name: 'Top', icon: '⚽' }, { id: 2, name: 'Oyun hamuru', icon: '🟣' }];
   const fkCheck = (ids) => {
@@ -21,7 +21,7 @@ export function fakeDb() {
         if (t.users.find((u) => u.email === email)) return { rows: [] };
         const id = t.users.length + 1;
         t.users.push({ id, email, password_hash, first_name, last_name, birth_date, role, materials, family_id, daily_minutes,
-          consent_version, consent_at: consent_version === null ? null : new Date() });
+          consent_version, consent_at: consent_version === null ? null : new Date(), email_verified_at: null });
         return { rows: [{ id }] };
       } else if (sql.startsWith('INSERT INTO user_interests')) {
         fkCheck(params[1]);
@@ -39,16 +39,54 @@ export function fakeDb() {
       } else if (sql.startsWith('DELETE FROM child_interests')) {
         t.childInterests = t.childInterests.filter((row) => row.child_id !== params[0]);
       } else if (sql.startsWith('SELECT id, password_hash')) {
-        return { rows: t.users.filter((u) => u.email === params[0]).map((u) => ({
+        return { rows: t.users.filter((u) => u.email === params[0] && (u.family_id === null || u.email_verified_at)).map((u) => ({
           id: u.id, passwordHash: u.password_hash, consentRequired: u.family_id !== null && u.consent_at === null,
         })) };
+      } else if (sql.startsWith('SELECT email, password_hash')) {
+        const user = t.users.find((row) => row.id === params[0]);
+        return { rows: user ? [{ email: user.email, passwordHash: user.password_hash, familyId: user.family_id,
+          invitationPending: user.family_id !== null && user.email_verified_at === null }] : [] };
+      } else if (sql.startsWith('SELECT id FROM users WHERE family_id')) {
+        return { rows: t.users.filter((row) => row.family_id === params[0] && row.email_verified_at === null) };
+      } else if (sql.startsWith('SELECT id, CASE WHEN family_id')) {
+        return { rows: t.users.filter((row) => row.email === params[0]).map((user) => ({
+          id: user.id, purpose: user.family_id !== null && user.email_verified_at === null ? 'invite' : 'reset',
+        })) };
+      } else if (sql.startsWith('INSERT INTO account_links')) {
+        const [userId, purpose, digest, seconds] = params;
+        const existing = t.accountLinks.find((row) => row.userId === userId && row.purpose === purpose);
+        if (existing && existing.issuedAt > Date.now() - 60000) return { rowCount: 0 };
+        const link = { userId, purpose, digest, issuedAt: Date.now(), expiresAt: Date.now() + seconds * 1000 };
+        if (existing) Object.assign(existing, link);
+        else t.accountLinks.push(link);
+        return { rowCount: 1 };
+      } else if (sql.startsWith('SELECT user_id FROM account_links')) {
+        return { rows: t.accountLinks.filter((row) => row.purpose === params[0] && row.digest === params[1] && row.expiresAt > Date.now())
+          .map((row) => ({ user_id: row.userId })) };
+      } else if (sql.startsWith('SELECT digest, issued_at')) {
+        return { rows: t.accountLinks.filter((row) => row.userId === params[0] && row.purpose === params[1])
+          .map((row) => ({ digest: row.digest, issued_at: row.issuedAt, expires_at: row.expiresAt })) };
+      } else if (sql.startsWith('UPDATE account_links SET digest')) {
+        const [failedDigest, digest, issuedAt, expiresAt] = params;
+        const link = t.accountLinks.find((row) => row.digest === failedDigest);
+        if (link) Object.assign(link, { digest, issuedAt, expiresAt });
+      } else if (sql.startsWith('DELETE FROM account_links WHERE digest')) {
+        t.accountLinks = t.accountLinks.filter((row) => row.digest !== params[0]);
+      } else if (sql.startsWith('DELETE FROM account_links WHERE user_id')) {
+        t.accountLinks = t.accountLinks.filter((row) => row.userId !== params[0]);
+      } else if (sql.startsWith('UPDATE users SET password_hash')) {
+        const [id, passwordHash, purpose] = params;
+        const user = t.users.find((row) => row.id === id);
+        user.password_hash = passwordHash;
+        if (purpose) user.email_verified_at ??= new Date();
+        if (purpose === 'invite') Object.assign(user, { consent_at: null, consent_version: null });
       } else if (sql.includes('INSERT INTO auth_sessions')) {
         const [id, userId, maxAge] = params;
         t.sessions = t.sessions.filter((session) => session.expiresAt > Date.now());
         t.sessions.push({ id, userId, expiresAt: Date.now() + maxAge * 1000 });
       } else if (sql.includes('FROM auth_sessions s JOIN users')) {
         const session = t.sessions.find((session) => session.id === params[0] && session.expiresAt > Date.now());
-        const user = t.users.find((user) => user.id === session?.userId);
+        const user = t.users.find((user) => user.id === session?.userId && (user.family_id === null || user.email_verified_at));
         return { rows: user ? [{ id: user.id, email: user.email, familyId: user.family_id ?? user.id,
           consentRequired: user.family_id !== null && user.consent_at === null }] : [] };
       } else if (sql.startsWith('UPDATE users SET consent_at')) {
@@ -57,6 +95,8 @@ export function fakeDb() {
         if (user) Object.assign(user, { consent_version, consent_at: new Date() });
       } else if (sql.startsWith('DELETE FROM auth_sessions WHERE id')) {
         t.sessions = t.sessions.filter((session) => session.id !== params[0]);
+      } else if (sql.startsWith('DELETE FROM auth_sessions WHERE user_id')) {
+        t.sessions = t.sessions.filter((session) => session.userId !== params[0]);
       } else if (sql.startsWith('SELECT id, name, birth_date')) {
         return { rows: t.children.filter((c) => c.user_id === params[0]) };
       } else if (sql.startsWith('SELECT COALESCE(u.family_id')) {
@@ -69,7 +109,8 @@ export function fakeDb() {
         }] };
       } else if (sql.startsWith('SELECT email, first_name')) {
         return { rows: t.users.filter((row) => (row.id === params[0] || row.family_id === params[0]) && row.id !== params[1])
-          .map((row) => ({ email: row.email, firstName: row.first_name, lastName: row.last_name, role: row.role })) };
+          .map((row) => ({ email: row.email, firstName: row.first_name, lastName: row.last_name, role: row.role,
+            invitationPending: row.family_id !== null && row.email_verified_at === null })) };
       } else if (sql.startsWith('SELECT id FROM users')) {
         const user = t.users.find((row) => row.id === params[0]);
         return { rows: user ? [{ id: user.family_id ?? user.id }] : [] };

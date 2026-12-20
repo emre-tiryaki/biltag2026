@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import type { apiRequest } from './api';
 import AppHeader from './AppHeader';
+import { PasswordChange } from './AccountAccess';
 import { DISABILITIES, DISABILITY_DETAILS, GENDERS, ROLES, SCHOOLS } from './profileOptions';
 import { today } from './quiz/Calendar';
 import Choice from './quiz/Choice';
@@ -34,7 +35,7 @@ type Child = {
   disabilityDetail: string | null;
   interests: number[];
 };
-type Partner = { email: string; firstName: string | null; lastName: string | null; role: string | null };
+type Partner = { email: string; firstName: string | null; lastName: string | null; role: string | null; invitationPending: boolean };
 type FamilyProfile = { parent: Parent; partner: Partner | null; children: Child[] };
 type Interest = { id: number; name: string; icon: string };
 type Changes = Record<string, string | null | number[]>;
@@ -49,8 +50,8 @@ const saveErrors: Record<string, string> = {
 };
 const saveError = 'Profil kaydedilemedi. Tekrar dener misin?';
 
-export default function Profile({ request, onClose, onChildSaved }: {
-  request: typeof apiRequest; onClose: () => void; onChildSaved: (child: ChildSummary) => void;
+export default function Profile({ request, onClose, onChildSaved, onPasswordChanged }: {
+  request: typeof apiRequest; onClose: () => void; onChildSaved: (child: ChildSummary) => void; onPasswordChanged: () => void;
 }) {
   const [profile, setProfile] = useState<FamilyProfile>();
   const [interests, setInterests] = useState<Interest[]>([]);
@@ -154,9 +155,12 @@ export default function Profile({ request, onClose, onChildSaved }: {
             <ProfileForm key={childId ?? 'parent'} person={person} interests={interests} saving={saving}
               onSave={(changes) => save(person, changes)} />
             {childId === undefined && (profile.partner
-              ? <PartnerCard partner={profile.partner} />
+              ? <PartnerCard partner={profile.partner} request={request}
+                  onEmailChanged={(email) => setProfile((current) => current?.partner
+                    ? { ...current, partner: { ...current.partner, email } } : current)} />
               : <PartnerForm request={request} role={profile.parent.role} interests={interests}
                   onAdded={(partner) => setProfile((current) => current && ({ ...current, partner }))} />)}
+            {childId === undefined && <PasswordChange request={request} onPasswordChanged={onPasswordChanged} />}
           </>
         )}
       </main>
@@ -261,7 +265,59 @@ function ProfileForm({ person, interests, saving, onSave }: {
   );
 }
 
-function PartnerCard({ partner }: { partner: Partner }) {
+function PartnerCard({ partner, request, onEmailChanged }: {
+  partner: Partner; request: typeof apiRequest; onEmailChanged: (email: string) => void;
+}) {
+  const [sending, setSending] = useState(false);
+  const [editingEmail, setEditingEmail] = useState(false);
+  const [status, setStatus] = useState('');
+  const [error, setError] = useState('');
+
+  async function resend() {
+    setSending(true);
+    setStatus('');
+    setError('');
+    try {
+      const response = await request('/api/account/invitation/resend', { method: 'POST' });
+      if (response.ok) setStatus('Davet e-postası gönderildi.');
+      else if (response.status === 429) setError('Bir dakika bekleyip tekrar dener misin?');
+      else if (response.status === 404) setError('Bekleyen davet bulunamadı. Profili yeniden aç.');
+      else setError('Davet gönderilemedi. Tekrar dener misin?');
+    } catch {
+      setError('Davet gönderilemedi. Tekrar dener misin?');
+    } finally {
+      setSending(false);
+    }
+  }
+
+  async function changeEmail(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    setSending(true);
+    setStatus('');
+    setError('');
+    try {
+      const response = await request('/api/account/invitation', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: form.get('email') }),
+      });
+      if (response.ok) {
+        const { email } = await response.json();
+        onEmailChanged(email);
+        setEditingEmail(false);
+        setStatus('Davet e-postası güncellendi.');
+      } else if (response.status === 409) setError(saveErrors['Email already registered']);
+      else if (response.status === 400) setError('Farklı ve geçerli bir e-posta adresi yaz.');
+      else if (response.status === 429) setError('Bir dakika bekleyip tekrar dener misin?');
+      else setError('Davet e-postası güncellenemedi.');
+    } catch {
+      setError('Davet e-postası güncellenemedi.');
+    } finally {
+      setSending(false);
+    }
+  }
+
   return (
     <section className="duo-card ma-profile-partner" aria-labelledby="partner-title">
       <h2 id="partner-title">Aile hesabı</h2>
@@ -270,6 +326,34 @@ function PartnerCard({ partner }: { partner: Partner }) {
         <strong>{[partner.firstName, partner.lastName].filter(Boolean).join(' ') || 'Diğer ebeveyn'}</strong>
       </p>
       <p className="duo-muted">{partner.email}</p>
+      {partner.invitationPending && (
+        <>
+          <p className="duo-muted">E-posta doğrulaması bekleniyor.</p>
+          {editingEmail ? (
+            <form className="ma-gap" onSubmit={changeEmail}>
+              <fieldset className="ma-quiz__lock" disabled={sending}>
+                <label className="duo-field">
+                  <span>Yeni e-posta</span>
+                  <input className="duo-input" name="email" type="email" required maxLength={254} autoComplete="off" />
+                </label>
+                <button className="duo-btn duo-btn--primary duo-btn--block">Adresi güncelle ve davet et</button>
+                <button type="button" className="duo-link" onClick={() => { setEditingEmail(false); setError(''); }}>Vazgeç</button>
+              </fieldset>
+            </form>
+          ) : (
+            <>
+              <button type="button" className="duo-btn duo-btn--ghost duo-btn--block" disabled={sending} onClick={resend}>
+                {sending ? 'Gönderiliyor…' : 'Daveti yeniden gönder'}
+              </button>
+              <button type="button" className="duo-link" disabled={sending} onClick={() => {
+                setEditingEmail(true); setError(''); setStatus('');
+              }}>E-posta adresini düzelt</button>
+            </>
+          )}
+          {status && <p className="duo-muted" role="status">{status}</p>}
+          {error && <p className="duo-error" role="alert">{error}</p>}
+        </>
+      )}
     </section>
   );
 }
@@ -286,9 +370,9 @@ function PartnerForm({ request, role, interests, onAdded }: {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
     const text = (field: string) => String(form.get(field) ?? '');
-    const [firstName, lastName, birthDate, password] = ['firstName', 'lastName', 'birthDate', 'password'].map(text);
+    const [firstName, lastName, birthDate] = ['firstName', 'lastName', 'birthDate'].map(text);
     const problem = !okName(firstName) || !okName(lastName) ? 'Ad ve soyad alanlarını kontrol eder misin?'
-      : parentDateError(birthDate, today) ?? (password !== text('confirm') ? 'Şifreler eşleşmiyor.' : '');
+      : parentDateError(birthDate, today) ?? '';
     setError(problem);
     if (problem) return;
     setBusy(true);
@@ -296,7 +380,7 @@ function PartnerForm({ request, role, interests, onAdded }: {
       const response = await request('/api/profile/partner', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email: text('email'), password, firstName, lastName, birthDate, interests: form.getAll('interests').map(Number) }),
+        body: JSON.stringify({ email: text('email'), firstName, lastName, birthDate, interests: form.getAll('interests').map(Number) }),
       });
       const data = await response.json();
       if (response.ok) onAdded(data);
@@ -311,7 +395,7 @@ function PartnerForm({ request, role, interests, onAdded }: {
   if (!open) {
     return (
       <button type="button" className="duo-btn duo-btn--ghost duo-btn--block" onClick={() => setOpen(true)}>
-        + {noun} ekle
+        + {noun} davet et
       </button>
     );
   }
@@ -319,7 +403,7 @@ function PartnerForm({ request, role, interests, onAdded }: {
     <form onSubmit={submit} onChange={() => setError('')}>
       <fieldset className="duo-card ma-profile-fields" disabled={busy}>
         <legend>{noun} hesabı</legend>
-        <p className="duo-muted ma-profile-hint">{noun} şifresini kendisi belirler. Çocukların bilgilerini görmek için kendi hesabına giriş yapıp onay verir.</p>
+        <p className="duo-muted ma-profile-hint">{noun} e-posta bağlantısından şifresini belirler. Çocukların bilgilerini görmek için giriş yapıp onay verir.</p>
         <div className="ma-profile-names">
           <NameField name="firstName" label="Ad" value="" />
           <NameField name="lastName" label="Soyad" value="" />
@@ -332,16 +416,6 @@ function PartnerForm({ request, role, interests, onAdded }: {
           <span>E-posta</span>
           <input className="duo-input" type="email" name="email" required maxLength={254} autoComplete="off" />
         </label>
-        <div className="ma-profile-names">
-          <label className="duo-field">
-            <span>Şifre</span>
-            <input className="duo-input" type="password" name="password" required minLength={8} maxLength={72} autoComplete="new-password" />
-          </label>
-          <label className="duo-field">
-            <span>Şifre tekrar</span>
-            <input className="duo-input" type="password" name="confirm" required autoComplete="new-password" />
-          </label>
-        </div>
         <fieldset className="ma-profile-interests">
           <legend>İlgi alanları</legend>
           <div className="ma-profile-interests__options">
@@ -355,7 +429,7 @@ function PartnerForm({ request, role, interests, onAdded }: {
           </div>
         </fieldset>
         {error && <p className="ma-profile-feedback duo-feedback--wrong" role="alert">{error}</p>}
-        <button className="duo-btn duo-btn--primary duo-btn--block" type="submit">{busy ? 'Ekleniyor…' : `${noun} ekle`}</button>
+        <button className="duo-btn duo-btn--primary duo-btn--block" type="submit">{busy ? 'Kaydediliyor…' : 'Davet et'}</button>
       </fieldset>
     </form>
   );

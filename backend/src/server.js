@@ -2,6 +2,7 @@ import pg from 'pg';
 import { buildApp } from './app.js';
 import { loadConfig } from './config.js';
 import { migrate } from './db/migrate.js';
+import { createAccountMailer } from './modules/auth/mail.js';
 
 const config = loadConfig();
 const db = new pg.Pool({ connectionString: config.databaseUrl });
@@ -11,6 +12,7 @@ const app = buildApp({
   secureCookies: config.secureCookies,
   trustProxy: config.trustedProxyIp,
   consentController: config.consentController,
+  sendAccountMail: config.accountMail ? createAccountMailer(config.accountMail) : null,
   logger: true,
 });
 app.addHook('onClose', () => db.end());

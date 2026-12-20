@@ -13,11 +13,27 @@ export function loadConfig(env = process.env) {
     version: consentSetting('CONSENT_DOCUMENT_VERSION'),
   };
   if (consentController.version?.length > 80) throw new Error('CONSENT_DOCUMENT_VERSION must be at most 80 characters');
+  const smtpHost = (production ? required('SMTP_HOST') : env.SMTP_HOST)?.trim();
+  let accountMail;
+  if (smtpHost) {
+    const appOrigin = new URL(required('APP_ORIGIN'));
+    if ((appOrigin.protocol !== 'https:' && (production || appOrigin.protocol !== 'http:'))
+      || appOrigin.pathname !== '/' || appOrigin.username || appOrigin.password || appOrigin.search || appOrigin.hash) {
+      throw new Error('APP_ORIGIN must be the public application origin (HTTPS in production)');
+    }
+    const port = Number(env.SMTP_PORT || '587');
+    if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('Invalid SMTP_PORT');
+    const auth = env.SMTP_USER || env.SMTP_PASSWORD
+      ? { user: required('SMTP_USER'), pass: required('SMTP_PASSWORD') }
+      : undefined;
+    accountMail = { appOrigin: appOrigin.origin, from: required('SMTP_FROM'), host: smtpHost, port, auth };
+  }
   return {
     databaseUrl: required('DATABASE_URL'),
     jwtSecret: required('JWT_SECRET'),
     secureCookies: production || env.SESSION_COOKIE_SECURE === 'true',
     consentController,
+    accountMail,
     port: Number(env.BACKEND_PORT) || 3000,
     trustedProxyIp: env.TRUSTED_PROXY_IP || false,
   };

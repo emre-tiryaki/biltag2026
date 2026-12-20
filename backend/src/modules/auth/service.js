@@ -14,6 +14,11 @@ const DUMMY_HASH = bcrypt.hashSync('timing-dummy', BCRYPT_ROUNDS);
 
 export const hashPassword = (password) => bcrypt.hash(password, BCRYPT_ROUNDS);
 
+export function hashNewPassword(password) {
+  if (bcrypt.truncates(password)) throw badRequest('Password must be at most 72 bytes');
+  return hashPassword(password);
+}
+
 // Returns the new user's id, or undefined when the email is taken.
 export async function createParent(tx, parent, { passwordHash, role, materials, familyId, dailyMinutes = null, consentVersion = null }) {
   const id = await users.insert(tx, {
@@ -44,10 +49,11 @@ export async function registerFamily(db, body, today, session) {
   if ((await countKnownMaterials(db, materials)) !== materials.length) throw badRequest('Unknown material');
 
   // hash before taking a pool connection: bcrypt is slow
-  const [hash, partnerHash] = await Promise.all([body.password, partner?.password].map((pw) => pw && hashPassword(pw)));
+  const hash = await hashNewPassword(body.password);
 
   try {
-    await withTransaction(db, async (tx) => {
+    return await withTransaction(db, async (tx) => {
+      let partnerId;
       const ownerId = await createParent(tx, body, {
         passwordHash: hash, role, materials, familyId: null, dailyMinutes, consentVersion: body.consentVersion,
       });
@@ -55,7 +61,7 @@ export async function registerFamily(db, body, today, session) {
       if (partner) {
         // home materials live on the owner row only; shortcut: partner always gets the other role, add partner.role if same-role parents must be supported
         const partnerRole = role === 'anne' ? 'baba' : 'anne';
-        const partnerId = await createParent(tx, partner, { passwordHash: partnerHash, role: partnerRole, materials: [], familyId: ownerId });
+        partnerId = await createParent(tx, partner, { passwordHash: null, role: partnerRole, materials: [], familyId: ownerId });
         if (!partnerId) throw conflict('Email already registered');
       }
       for (const kid of kids) {
@@ -72,8 +78,8 @@ export async function registerFamily(db, body, today, session) {
         await children.addInterests(tx, childId, kid.interests);
       }
       await users.insertSession(tx, ownerId, session);
+      return { email, partnerId };
     });
-    return { email };
   } catch (err) {
     if (err.code === FK_VIOLATION) throw badRequest('Unknown interest');
     throw err;
@@ -84,7 +90,14 @@ export async function login(db, { email, password }, session) {
   const normalized = email.toLowerCase();
   const user = await users.findCredentials(db, normalized);
   const valid = await bcrypt.compare(password, user?.passwordHash ?? DUMMY_HASH);
-  if (!user || !valid) throw unauthorized('Invalid email or password');
-  await users.insertSession(db, user.id, session);
+  if (!user?.passwordHash || !valid) throw unauthorized('Invalid email or password');
+  await withTransaction(db, async (tx) => {
+    // Serialize session creation with password updates so an old password cannot create a fresh session.
+    const current = await users.lockAccount(tx, user.id);
+    if (current?.passwordHash !== user.passwordHash || current.invitationPending) {
+      throw unauthorized('Invalid email or password');
+    }
+    await users.insertSession(tx, user.id, session);
+  });
   return { email: normalized, ...(user.consentRequired && { consentRequired: true }) };
 }
