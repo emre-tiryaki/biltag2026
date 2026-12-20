@@ -7,6 +7,8 @@
   --sc-kid: var(--duo-orange);
   --sc-adult: var(--duo-blue);
   --sc-paper: var(--duo-bg);
+  /* Illustrations keep the light palette in dark mode so faces and paper stay readable. */
+  --duo-text: #4b4b4b; --duo-border: #e5e5e5; --duo-bg: #ffffff; --duo-disabled: #afafaf; --duo-blue-dark: #2b70c9;
   --seq: 5s;
   display: block; width: 100%; height: auto; overflow: visible;
   font-family: var(--duo-font);

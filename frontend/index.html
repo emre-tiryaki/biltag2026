@@ -6,6 +6,11 @@
     <title>minik adımlar</title>
     <link rel="icon" type="image/svg+xml" href="/logo.svg" />
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;700;800;900&family=Noto+Color+Emoji&display=swap" />
+    <script>
+      // Saved choice wins; first visit follows the OS. Runs before paint so there is no light flash.
+      document.documentElement.dataset.theme = localStorage.getItem('theme') ||
+        (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+    </script>
   </head>
   <body>
     <div id="root"></div>

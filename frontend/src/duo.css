@@ -28,6 +28,7 @@
   --duo-border: #e5e5e5;       /* swan */
   --duo-surface: #f7f7f7;      /* polar */
   --duo-bg: #ffffff;           /* snow */
+  --duo-on-color: #ffffff;     /* text on saturated fills; stays white in dark mode */
 
   /* Noto Color Emoji is loaded as a web font so emojis look the same in every browser and OS. */
   --duo-font: 'Nunito', 'Noto Color Emoji', 'DIN Next Rounded', system-ui, sans-serif;
@@ -77,10 +78,10 @@ body {
 .duo-btn:focus-visible { outline: 3px solid var(--duo-blue-light); outline-offset: 2px; }
 .duo-btn--block { width: 100%; }
 
-.duo-btn--primary   { --bg: var(--duo-green);  --fg: #fff; --shadow: var(--duo-green-shadow);  --border: var(--duo-green); }
-.duo-btn--secondary { --bg: var(--duo-blue);   --fg: #fff; --shadow: var(--duo-blue-shadow);   --border: var(--duo-blue); }
-.duo-btn--danger    { --bg: var(--duo-red);    --fg: #fff; --shadow: var(--duo-red-shadow);    --border: var(--duo-red); }
-.duo-btn--gold      { --bg: var(--duo-gold);   --fg: #fff; --shadow: var(--duo-gold-shadow);   --border: var(--duo-gold); }
+.duo-btn--primary   { --bg: var(--duo-green);  --fg: var(--duo-on-color); --shadow: var(--duo-green-shadow);  --border: var(--duo-green); }
+.duo-btn--secondary { --bg: var(--duo-blue);   --fg: var(--duo-on-color); --shadow: var(--duo-blue-shadow);   --border: var(--duo-blue); }
+.duo-btn--danger    { --bg: var(--duo-red);    --fg: var(--duo-on-color); --shadow: var(--duo-red-shadow);    --border: var(--duo-red); }
+.duo-btn--gold      { --bg: var(--duo-gold);   --fg: var(--duo-on-color); --shadow: var(--duo-gold-shadow);   --border: var(--duo-gold); }
 .duo-btn--ghost     { --bg: var(--duo-bg);     --fg: var(--duo-blue); --shadow: var(--duo-border); --border: var(--duo-border); }
 .duo-btn--ghost:hover:not(:disabled) { filter: none; background: var(--duo-surface); }
 
@@ -180,6 +181,8 @@ body {
 .ma-brand { display: flex; align-items: center; gap: 8px; font-size: 28px; font-weight: 900; color: var(--duo-green); letter-spacing: -.5px; }
 .ma-brand img { height: 36px; }
 .ma-header--with-action { gap: 12px; }
+.ma-header__tools { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.ma-header__action.ma-theme-toggle { min-width: 44px; padding: 8px 10px; font-size: 18px; }
 .ma-header__action {
   flex: none; min-height: 44px; padding: 8px 12px;
   font-size: 13px; letter-spacing: .2px;
@@ -297,7 +300,8 @@ body {
   .ma-brand { font-size: 22px; }
   .ma-brand img { height: 28px; }
   .ma-header--with-action .ma-brand { min-width: 0; white-space: normal; }
-  .ma-profile-nav { max-width: 50%; line-height: 1.2; }
+  .ma-header__tools { max-width: 60%; }
+  .ma-profile-nav { min-width: 0; line-height: 1.2; }
 }
 @media (max-width: 360px) {
   .ma-header--with-action .ma-brand { font-size: 18px; }
@@ -369,7 +373,7 @@ body {
 .ma-assessment-options .duo-choice { justify-content: center; }
 .ma-goal-check { font-size: 22px; font-weight: 900; line-height: 1; }
 .ma-goal-tag {
-  border-radius: 999px; padding: 4px 10px; background: var(--duo-blue); color: var(--duo-bg);
+  border-radius: 999px; padding: 4px 10px; background: var(--duo-blue); color: var(--duo-on-color);
   font-size: 12px; font-weight: 800; letter-spacing: .8px; text-transform: uppercase;
 }
 .ma-goal-detail { font-size: 13px; font-weight: 800; color: var(--duo-text-muted); }
@@ -428,7 +432,7 @@ body {
 .ma-cal__day:focus-visible { outline: 3px solid var(--duo-blue-light); }
 .ma-cal__day--today { border-color: var(--duo-blue-light); color: var(--duo-blue); }
 .ma-cal__day--selected, .ma-cal__day--selected:hover:not(:disabled) {
-  background: var(--duo-green); border-color: var(--duo-green-shadow); color: var(--duo-bg); box-shadow: 0 3px 0 var(--duo-green-shadow);
+  background: var(--duo-green); border-color: var(--duo-green-shadow); color: var(--duo-on-color); box-shadow: 0 3px 0 var(--duo-green-shadow);
 }
 .ma-cal__day:disabled { color: var(--duo-border); box-shadow: none; cursor: default; transform: translateY(3px); }
 @media (prefers-reduced-motion: reduce) { .ma-cal__day { transition: none; } }
@@ -437,7 +441,7 @@ body {
 .ma-plan { min-height: 100vh; display: flex; flex-direction: column; }
 .ma-plan__body { width: 100%; max-width: 600px; margin: 0 auto; padding: 8px 16px 64px; text-align: center; }
 .ma-plan__banner {
-  text-align: left; color: var(--duo-bg); background: var(--duo-green); border-radius: var(--duo-radius);
+  text-align: left; color: var(--duo-on-color); background: var(--duo-green); border-radius: var(--duo-radius);
   box-shadow: 0 var(--duo-lip) 0 var(--duo-green-shadow); padding: 16px 24px; margin-bottom: 40px;
 }
 .ma-plan__banner h1 { margin: 0; font-size: 24px; font-weight: 800; }
@@ -447,7 +451,7 @@ body {
 .ma-path__node {
   --bg: var(--duo-green); --shadow: var(--duo-green-shadow);
   display: grid; place-items: center; width: 72px; height: 64px; border: 0; border-radius: 50%;
-  font: 900 30px var(--duo-font); color: var(--duo-bg); background: var(--bg);
+  font: 900 30px var(--duo-font); color: var(--duo-on-color); background: var(--bg);
   box-shadow: 0 6px 0 var(--shadow); margin-bottom: 6px; cursor: pointer; transition: transform .05s, box-shadow .05s;
 }
 .ma-path__node:active:not(:disabled) { transform: translateY(6px); box-shadow: none; }
@@ -527,3 +531,25 @@ body {
 @media (prefers-reduced-motion: reduce) {
   .ma-day .ma-step, .ma-step__done, .ma-day .ma-step__done + .duo-title { animation: none; }
 }
+
+/* Dark mode: index.html and the header toggle set data-theme. Only neutrals and pale tints change; brand colors and lips stay. */
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --duo-text: #f1f7fb;
+  --duo-text-muted: #afc0c9;
+  --duo-disabled: #6f8590;
+  --duo-border: #37464f;
+  --duo-surface: #202f36;
+  --duo-bg: #131f24;
+  --duo-green-bg: #233a1a;
+  --duo-blue-bg: #17394a;
+  --duo-red-bg: #40232a;
+  --duo-blue-dark: #4ba3e8;
+}
+[data-theme='dark'] .ma-profile {
+  --profile-blue-ink: var(--duo-blue-light);
+  --profile-green-ink: var(--duo-green-light);
+  --profile-red-ink: #ff9b9b;
+}
+[data-theme='dark'] .duo-feedback--correct { color: var(--duo-green); }
+[data-theme='dark'] .duo-feedback--wrong   { color: var(--duo-red); }
