@@ -1,6 +1,6 @@
 import { withTransaction } from '../../db/transaction.js';
 import { addDays, ageOn } from '../../shared/dates.js';
-import { AppError, conflict, notFound } from '../../shared/errors.js';
+import { AppError, badRequest, conflict, notFound } from '../../shared/errors.js';
 import * as children from '../children/repository.js';
 import { DEVELOPMENT_GOALS } from '../development/domain.js';
 import { draftPlan, PLAN_LENGTH } from './planner.js';
@@ -48,12 +48,17 @@ export async function currentPlan({ db, childId, familyId, today, checkIn, ask, 
   return planView(await plans.findCurrentPlan(db, childId, today));
 }
 
-// Pins an activity to a day of the plan on first open and returns the day. Future days may be done early.
+const finished = (day) => Boolean(day.feedback || day.earlier.length);
+
+// Pins an activity to a day of the plan on first open and returns the day. A future day opens
+// once the day before it is finished; a plan's first day has none (the plan before is finished).
 export async function openDay({ db, childId, familyId, today, date }) {
   const child = await childInFamily(db, childId, familyId);
   const day = await plans.findDay(db, childId, date);
   if (!day) throw notFound('No plan for this day');
   if (day.activity) return dayView(day);
+  const before = date > today && await plans.findDay(db, childId, addDays(date, -1));
+  if (before && !finished(before)) throw badRequest('Finish the previous day first');
 
   const activityId = await plans.pickActivity(db, {
     childId, age: ageOn(child.birthDate, today), domain: day.domain, difficulty: day.difficulty,

@@ -713,18 +713,30 @@ test('worksheet: offered only with a printer, generated per family, or swapped f
   assert.equal(status, 429);
   await pool.query('UPDATE users SET materials = $2 WHERE id = (SELECT user_id FROM children WHERE id = $1)', [other.ids[0], ['Yazıcı']]);
   assert.equal((await create(other.owner, { activityId: printableId, difficulty: 2 }, other.ids[0])).statusCode, 200);
+});
 
-test('future days of the plan can be done early: opened, rated and continued', { skip }, async () => {
+test('the next day opens once the day before is finished, without waiting for its date', { skip }, async () => {
   setToday('2026-12-19');
   const { owner, partner, ids: [id] } = await family([child({ interests: ['Müzik'], developmentGoals: [LANG] })]);
   replyWith(days([LANG, 3], [COG, 1], [LANG, 3], [GROSS, 2], [LANG, 3], [COG, 1], [LANG, 2]));
   await getPlan(owner, id);
-  const future = await open(owner, id, '2026-12-25');
-  assert.equal(future.statusCode, 200, future.body);
-  assert.equal(future.json().activity.title, 'dil-muzik');
-  assert.equal((await open(partner, id, '2026-12-25')).json().activity.title, 'dil-muzik', 'pinned like any day');
-  assert.equal((await rate(owner, id, '2026-12-25', 'kolay')).statusCode, 200);
-  assert.equal((await next(owner, id, '2026-12-25')).json().activity.title, 'dil-hamur');
+  const locked = await open(owner, id, '2026-12-20');
+  assert.equal(locked.statusCode, 400);
+  assert.deepEqual(locked.json(), { error: 'Finish the previous day first' });
+  await open(owner, id, '2026-12-19');
+  assert.equal((await open(owner, id, '2026-12-20')).statusCode, 400, 'opened but not rated');
+  await rate(owner, id, '2026-12-19', 'uygun');
+
+  const early = await open(partner, id, '2026-12-20');
+  assert.equal(early.statusCode, 200, early.body);
+  assert.equal(early.json().activity.title, 'bilis-gorme');
+  assert.equal((await open(owner, id, '2026-12-21')).statusCode, 400, 'only one day ahead');
+  assert.equal((await rate(owner, id, '2026-12-20', 'kolay')).statusCode, 200);
+  assert.equal((await open(owner, id, '2026-12-21')).json().activity.title, 'dil-sessiz');
+  await rate(owner, id, '2026-12-21', 'uygun');
+  assert.equal((await next(owner, id, '2026-12-21')).statusCode, 200, 'more activities on an early day too');
+  // a day with a rated earlier activity counts as finished
+  assert.equal((await open(owner, id, '2026-12-22')).statusCode, 200);
   assert.equal((await open(owner, id, '2026-12-26')).statusCode, 404, 'outside the plan');
 });
 
