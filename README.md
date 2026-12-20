@@ -23,6 +23,8 @@ Haftalık gelişim planı (oturum gerektirir, ayrıntılar `docs/database.md`):
 - `POST /api/children/:id/weekly-plan`: Bugünü kapsayan 7 günlük planı döner. Yoksa oluşturur. İsteğe bağlı gövde `{ "checkIn": { "energy", "preference", "challenge" } }` ebeveynin ön test cevaplarını Gemini'ye iletir.
 - `POST /api/children/:id/weekly-plan/days/:date/activity`: O günü açar. Etkinlik ilk açılışta seçilir ve güne sabitlenir.
 - `PUT /api/children/:id/weekly-plan/days/:date/feedback`: `{ "feedback": "kolay" | "uygun" | "zor" }` alır.
+- `POST /api/children/:id/weekly-plan/days/:date/plain-activity`: Çalışma kağıdı istemeyen ebeveyne aynı alandan kağıtsız bir etkinlik verir.
+- `POST /api/children/:id/worksheets`: `{ "activityId", "difficulty" }` alır. Ailede `Yazıcı` materyali varsa yazdırılabilir etkinlik için noktaları birleştir ya da labirent kağıdı üretir. Kağıtlar yalnızca tarayıcıda saklanır ve Kaynaklar sayfasında listelenir.
 
 Plan kararlarını Gemini verir; `GEMINI_API_KEY` boşsa ya da Gemini hata verirse plan yapay zekasız oluşturulur.
 
