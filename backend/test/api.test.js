@@ -426,6 +426,17 @@ test('parents can edit their own profile and their shared children', async (t) =
     birthDate: '1988-07-01', role: 'baba', interests: [2],
   });
   assert.deepEqual(profile.json().children[0], { id: 1, ...signup.children[0], name: 'Can', disabilityDetail: null });
+  assert.deepEqual(profile.json().materials, signup.materials);
+
+  // materials belong to the family: the partner edits the owner's row
+  const materials = (payload) => request('PUT', '/api/profile/materials', payload, partner);
+  assert.equal((await materials({ materials: ['Uçan halı'] })).statusCode, 400);
+  assert.equal((await materials({})).statusCode, 400);
+  const savedMaterials = await materials({ materials: ['Top'] });
+  assert.equal(savedMaterials.statusCode, 200);
+  assert.deepEqual(savedMaterials.json(), { materials: ['Top'] });
+  assert.deepEqual(db.tables.users[0].materials, ['Top']);
+  assert.deepEqual((await request('GET', '/api/profile', undefined, owner)).json().materials, ['Top']);
 
   const updatedParent = await request('PATCH', '/api/profile', { firstName: ' Murat ', interests: [] }, partner);
   assert.equal(updatedParent.statusCode, 200);

@@ -111,6 +111,10 @@ export function fakeDb() {
         return { rows: t.users.filter((row) => (row.id === params[0] || row.family_id === params[0]) && row.id !== params[1])
           .map((row) => ({ email: row.email, firstName: row.first_name, lastName: row.last_name, role: row.role,
             invitationPending: row.family_id !== null && row.email_verified_at === null })) };
+      } else if (sql.startsWith('SELECT materials FROM users')) {
+        return { rows: t.users.filter((row) => row.id === params[0]).map((row) => ({ materials: row.materials })) };
+      } else if (sql.startsWith('UPDATE users SET materials')) {
+        t.users.find((row) => row.id === params[1]).materials = params[0];
       } else if (sql.startsWith('SELECT id FROM users')) {
         const user = t.users.find((row) => row.id === params[0]);
         return { rows: user ? [{ id: user.family_id ?? user.id }] : [] };
