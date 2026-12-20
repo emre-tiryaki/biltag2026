@@ -18,13 +18,16 @@ const SUITABLE = `
   WHERE a.materials <@ u.materials
     AND coalesce(dd.suitable, c.disability IS NULL OR ad.activity_id IS NOT NULL)`;
 
+// The family can get this activity's worksheet: it is printable and there is a printer at home.
+const WORKSHEET = "(a.printable AND 'Yazıcı' = ANY(u.materials))";
+
 // Years child aged $2 is outside the activity's range; 0 when the age fits.
 const AGE_GAP = 'greatest(a.min_age - $2::int, $2::int - a.max_age, 0)';
 
 const DAY_COLUMNS = `
-  d.plan_id, d.date::text AS date, d.domain, d.difficulty, d.reason, d.feedback,
+  d.plan_id, p.start_date::text AS start_date, d.date::text AS date, d.domain, d.difficulty, d.reason, d.feedback,
   a.id AS activity_id, a.title, a.instructions, a.steps, a.materials, a.difficulty AS activity_difficulty,
-  a.printable AND 'Yazıcı' = ANY(u.materials) AS worksheet,
+  ${WORKSHEET} AS worksheet,
   coalesce(dd.adaptation_note, ad.adaptation_note) AS adaptation_note,
   (SELECT coalesce(json_agg(json_build_object('id', x.activity_id, 'title', xa.title, 'feedback', x.feedback) ORDER BY x.id), '[]')
    FROM plan_day_activities x JOIN activities xa ON xa.id = x.activity_id
@@ -62,16 +65,26 @@ export async function suitableDomains(q, childId) {
   return rows.map((row) => row.domain);
 }
 
-// Best suitable activity for the day, other than `exclude`: nearest the child's age, then one with a
-// worksheet when the family has a printer (so the worksheet gets used), then not done by this child before, then picked for the child's disability detail, then nearest difficulty,
+// Domains with a suitable worksheet activity for a child aged $2; empty without a printer.
+export async function worksheetDomains(q, childId, age) {
+  const { rows } = await q.query(
+    `SELECT DISTINCT a.domain ${SUITABLE} AND ${WORKSHEET} AND $2::int BETWEEN a.min_age AND a.max_age`,
+    [childId, age],
+  );
+  return rows.map((row) => row.domain);
+}
+
+// Best suitable activity for the day, other than `exclude`: with `preferWorksheet`, first one with a
+// worksheet that fits the child's age when the family has a printer; then nearest the child's age,
+// then not done by this child before, then picked for the child's disability detail, then nearest difficulty,
 // then most shared interests. `printable: false` leaves out activities with a worksheet. Returns its id, or
 // undefined when none is suitable.
-export async function pickActivity(q, { childId, age, domain, difficulty, exclude = [], printable = true }) {
+export async function pickActivity(q, { childId, age, domain, difficulty, exclude = [], printable = true, preferWorksheet = false }) {
   const { rows } = await q.query(
     `SELECT a.id ${SUITABLE} AND a.domain = $3 AND a.id <> ALL($5::int[]) AND (a.printable IS NOT TRUE OR $6)
      ORDER BY
+       NOT (${WORKSHEET} AND $7 AND $2::int BETWEEN a.min_age AND a.max_age),
        ${AGE_GAP},
-       NOT (a.printable AND 'Yazıcı' = ANY(u.materials)),
        EXISTS (SELECT 1 FROM plan_days pd JOIN weekly_plans wp ON wp.id = pd.plan_id
                WHERE wp.child_id = c.id AND pd.activity_id = a.id)
          OR EXISTS (SELECT 1 FROM plan_day_activities pa JOIN weekly_plans wp ON wp.id = pa.plan_id
@@ -82,7 +95,7 @@ export async function pickActivity(q, { childId, age, domain, difficulty, exclud
         WHERE ci.child_id = c.id AND i.name = ANY(a.interests)) DESC,
        a.id
      LIMIT 1`,
-    [childId, age, domain, difficulty, exclude, printable],
+    [childId, age, domain, difficulty, exclude, printable, preferWorksheet],
   );
   return rows[0]?.id;
 }
@@ -140,7 +153,7 @@ export async function insertPlan(q, { childId, startDate, days }) {
 
 export async function findDay(q, childId, date) {
   const { rows } = await q.query(`SELECT ${DAY_COLUMNS} WHERE p.child_id = $1 AND d.date = $2`, [childId, date]);
-  return rows[0] && { planId: rows[0].plan_id, ...toDay(rows[0]) };
+  return rows[0] && { planId: rows[0].plan_id, startDate: rows[0].start_date, ...toDay(rows[0]) };
 }
 
 // Pins only an unopened day, so a concurrent open keeps the first choice.

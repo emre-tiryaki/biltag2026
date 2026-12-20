@@ -113,3 +113,15 @@ test('fallbackChoice gives young children dots and matches interests', () => {
   assert.equal(fallbackChoice({ age: 6, interests: ['Spor'] }).shape, 'top');
   assert.equal(fallbackChoice({ age: 6, interests: ['Spor'] }).kind, 'labirent');
 });
+
+test('an activity that fixes the kind gets only that kind, from Gemini or the fallback', async () => {
+  const fixed = { ...input, age: 3, kind: 'labirent' };
+  const prompt = buildPrompt(fixed);
+  assert.match(prompt, /"labirent"/);
+  assert.ok(!prompt.includes('Şekiller'), 'no dot shapes offered');
+  const log = silentLog();
+  const dots = reply({ kind: 'nokta-birlestir', shape: 'kedi', title: 'Başlık', note: 'Not' });
+  assert.equal((await draftWorksheet({ ask: dots, input: fixed, seed: 1, log })).kind, 'labirent', 'the other kind is rejected');
+  assert.equal(log.warnings.length, 1);
+  assert.equal(fallbackChoice(fixed).kind, 'labirent', 'even for a young child');
+});

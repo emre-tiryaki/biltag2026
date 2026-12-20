@@ -9,9 +9,10 @@ import * as worksheets from './repository.js';
 export async function createWorksheet({ db, childId, familyId, today, activityId, difficulty, ask, log }) {
   const child = (await children.listByFamily(db, familyId)).find((c) => c.id === childId);
   if (!child) throw notFound('Child not found');
-  if (!(await worksheets.isPrintable(db, activityId))) throw badRequest('Activity has no worksheet');
+  const activity = await worksheets.printableActivity(db, activityId);
+  if (!activity) throw badRequest('Activity has no worksheet');
   if (!(await worksheets.familyHasPrinter(db, familyId))) throw new AppError(422, 'Printer not in family materials');
   const interests = await worksheets.childInterests(db, childId);
-  const input = { age: ageOn(child.birthDate, today), interests, difficulty };
+  const input = { age: ageOn(child.birthDate, today), interests, difficulty, kind: activity.kind ?? undefined };
   return draftWorksheet({ ask, input, seed: randomInt(2 ** 31), log });
 }

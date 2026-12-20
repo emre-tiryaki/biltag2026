@@ -50,6 +50,20 @@ export function fallbackPlan({ allowed, targets }, feedback) {
   });
 }
 
+const WORKSHEET_FIRST_REASON = 'Haftaya, hazırlayacağımız çalışma kağıdıyla başlamak için.';
+const swapped = (days, i) => days.map((day, k) => (k === 0 ? days[i] : k === i ? days[0] : day));
+
+// Puts a domain with a worksheet activity on day 1 when the plan stays valid: by swapping day 1
+// with a later day of such a domain, else by changing day 1's domain. Otherwise the plan is kept.
+export function worksheetFirst(days, rules, domains) {
+  if (domains.includes(days[0].domain)) return days;
+  const candidates = [
+    ...days.flatMap((day, i) => (i > 0 && domains.includes(day.domain) ? [swapped(days, i)] : [])),
+    ...domains.map((domain) => [{ ...days[0], domain, reason: WORKSHEET_FIRST_REASON }, ...days.slice(1)]),
+  ];
+  return candidates.find((plan) => !planProblem(plan, rules)) ?? days;
+}
+
 // The goal rule spelled out per case: with one goal and no repeats, the goal days are forced.
 function goalRule(allowed, targets) {
   if (!targets.length) return 'Hedef seçilmemiş: alanları dengeli dağıt.';

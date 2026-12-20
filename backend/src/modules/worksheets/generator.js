@@ -15,21 +15,26 @@ const optionsOf = (kind) => (kind === 'labirent' ? MAZE_THEMES : SHAPES);
 const names = (list) => JSON.stringify(list.map((item) => item.name));
 const round = (n) => Math.round(n * 1000) / 1000;
 
-// input: what Gemini may see about the child. Never add the name, birth date or disability.
-export function buildPrompt({ age, interests, difficulty }) {
+const KIND_TEXT = {
+  'nokta-birlestir': `"nokta-birlestir": numaralı noktalar sırayla birleştirilince bir şekil çıkar. Şekiller (yalnızca bunlar): ${names(SHAPES)}`,
+  labirent: `"labirent": başlangıçtan bitişe yol bulunur. Temalar (yalnızca bunlar): ${names(MAZE_THEMES)}`,
+};
+
+// input: what Gemini may see about the child, and the activity's kind when it fixes one.
+// Never add the name, birth date or disability.
+export function buildPrompt({ age, interests, difficulty, kind }) {
+  const kinds = kind ? [kind] : KINDS;
   return `Bir çocuk için yazdırılabilir bir çalışma kağıdı seç.
 
 Çocuğun yaşı: ${age}
 İlgi alanları: ${JSON.stringify(interests)}
 Zorluk (1 kolay, 3 zor): ${difficulty}
 
-Türler:
-- "nokta-birlestir": numaralı noktalar sırayla birleştirilince bir şekil çıkar. Şekiller (yalnızca bunlar): ${names(SHAPES)}
-- "labirent": başlangıçtan bitişe yol bulunur. Temalar (yalnızca bunlar): ${names(MAZE_THEMES)}
+Türler (yalnızca bunlar):
+${kinds.map((k) => `- ${KIND_TEXT[k]}`).join('\n')}
 
 Kurallar:
-- ${YOUNG_AGE} yaş ve altı için "nokta-birlestir" daha uygundur.
-- Şekli ya da temayı çocuğun ilgi alanlarına göre seç.
+${kind ? '' : `- ${YOUNG_AGE} yaş ve altı için "nokta-birlestir" daha uygundur.\n`}- Şekli ya da temayı çocuğun ilgi alanlarına göre seç.
 - Başlık çocuğa hitap eden, en fazla ${MAX_TITLE_LENGTH} karakterlik Türkçe bir cümle olmalı. "nokta-birlestir" başlığında şeklin adını söyleme.
 - Not ebeveyne kağıdı nasıl kullanacağını anlatan, en fazla ${MAX_NOTE_LENGTH} karakterlik Türkçe bir metin olmalı.
 
@@ -43,17 +48,17 @@ const text = (value, max) => {
 };
 
 // The reply may wrap the JSON in a code fence or prose; take the outermost object.
-function parseChoice(reply) {
+function parseChoice(reply, kind) {
   const choice = JSON.parse(reply.slice(reply.indexOf('{'), reply.lastIndexOf('}') + 1));
   const title = text(choice.title, MAX_TITLE_LENGTH);
   const note = text(choice.note, MAX_NOTE_LENGTH);
-  if (!KINDS.includes(choice.kind) || !optionsOf(choice.kind).some((o) => o.name === choice.shape) || !title || !note)
+  if (!(kind ? [kind] : KINDS).includes(choice.kind) || !optionsOf(choice.kind).some((o) => o.name === choice.shape) || !title || !note)
     throw new Error('Gemini worksheet rejected: unknown kind or shape, or bad title or note');
   return { kind: choice.kind, shape: choice.shape, title, note };
 }
 
-export function fallbackChoice({ age, interests }) {
-  const kind = age <= YOUNG_AGE ? 'nokta-birlestir' : 'labirent';
+export function fallbackChoice({ age, interests, kind: fixed }) {
+  const kind = fixed ?? (age <= YOUNG_AGE ? 'nokta-birlestir' : 'labirent');
   const options = optionsOf(kind);
   const pick = options.find((o) => o.tags.some((tag) => interests.includes(tag))) ?? options[0];
   return { kind, shape: pick.name, title: pick.title ?? DOTS_TITLE, note: DEFAULT_NOTE };
@@ -141,7 +146,7 @@ export function worksheetFrom({ kind, shape, title, note }, difficulty, seed) {
 export async function draftWorksheet({ ask, input, seed, log, timeoutMs = GEMINI_TIMEOUT_MS }) {
   let choice;
   try {
-    choice = parseChoice(await withTimeout(ask(buildPrompt(input)), timeoutMs));
+    choice = parseChoice(await withTimeout(ask(buildPrompt(input)), timeoutMs), input.kind);
   } catch (err) {
     log.warn({ err }, 'worksheet: Gemini unavailable, using fallback choice');
     choice = fallbackChoice(input);

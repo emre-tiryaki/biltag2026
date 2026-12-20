@@ -3,7 +3,7 @@ import { addDays, ageOn } from '../../shared/dates.js';
 import { AppError, badRequest, conflict, notFound } from '../../shared/errors.js';
 import * as children from '../children/repository.js';
 import { DEVELOPMENT_GOALS } from '../development/domain.js';
-import { draftPlan, PLAN_LENGTH } from './planner.js';
+import { draftPlan, PLAN_LENGTH, worksheetFirst } from './planner.js';
 import * as plans from './repository.js';
 
 const FEEDBACK_WINDOW_DAYS = 14;
@@ -42,7 +42,9 @@ export async function currentPlan({ db, childId, familyId, today, checkIn, ask, 
   };
   const feedback = await plans.recentFeedback(db, childId, addDays(today, -FEEDBACK_WINDOW_DAYS));
   // Gemini runs outside the transaction so no pooled connection waits on it
-  const days = await draftPlan({ ask, input: { age, feedback, checkIn }, rules, log });
+  const drafted = await draftPlan({ ask, input: { age, feedback, checkIn }, rules, log });
+  // with a printer at home the week starts with a worksheet
+  const days = worksheetFirst(drafted, rules, await plans.worksheetDomains(db, childId, age));
   // a concurrent request for the same child may have inserted first; both then return that plan
   await withTransaction(db, (tx) => plans.insertPlan(tx, { childId, startDate, days }));
   return planView(await plans.findCurrentPlan(db, childId, today));
@@ -62,6 +64,7 @@ export async function openDay({ db, childId, familyId, today, date }) {
 
   const activityId = await plans.pickActivity(db, {
     childId, age: ageOn(child.birthDate, today), domain: day.domain, difficulty: day.difficulty,
+    preferWorksheet: date === day.startDate,
   });
   if (!activityId) throw noSuitableActivity();
   await plans.pinActivity(db, { planId: day.planId, date, activityId });
@@ -109,4 +112,4 @@ export async function saveFeedback({ db, childId, familyId, date, feedback }) {
   return dayView(await plans.findDay(db, childId, date));
 }
 
-const dayView = ({ planId, ...day }) => day;
+const dayView = ({ planId, startDate, ...day }) => day;

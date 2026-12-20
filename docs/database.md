@@ -87,6 +87,7 @@ erDiagram
         TEXT_ARRAY materials "Gereken materyal adları"
         TEXT_ARRAY interests "İlgili ilgi alanı adları"
         BOOLEAN printable "Çalışma kağıdı üretilebilir"
+        TEXT worksheet_kind "nokta-birlestir, labirent ya da NULL"
     }
     activity_disabilities {
         INT activity_id PK,FK
@@ -240,7 +241,8 @@ Birincil anahtar `(child_id, interest_id)`.
 | `instructions` | `TEXT` | `NOT NULL` | Ebeveyne gösterilen talimat. |
 | `materials` | `TEXT[]` | varsayılan `'{}'` | Gereken `materials.name` değerleri. Hepsi ailenin `users.materials` dizisinde olmalıdır. Boşsa malzeme gerekmez. |
 | `interests` | `TEXT[]` | varsayılan `'{}'` | İlgili `interests.name` değerleri. Yalnızca sıralamada kullanılır. |
-| `printable` | `BOOLEAN` | `NOT NULL`, varsayılan `false` | `015_printable_worksheets.sql` ile eklendi. `true` ise ailenin materyallerinde `Yazıcı` olduğunda etkinlik için çalışma kağıdı üretilebilir. Etkinlik yazıcısız da yapılabilir; şu an yalnızca `Çizgiyi takip et`. |
+| `printable` | `BOOLEAN` | `NOT NULL`, varsayılan `false` | `015_printable_worksheets.sql` ile eklendi. `true` ise ailenin materyallerinde `Yazıcı` olduğunda etkinlik için çalışma kağıdı üretilebilir. `016_worksheet_activities.sql` her yaşa (2–12) ve her engele uygun iki kağıtlı etkinlik ekler: `Noktaları birleştir` (İnce Motor) ve `Labirentten çık` (Bilişsel); ikisinin tek malzemesi `Yazıcı`dır. `Çizgiyi takip et` de kağıtlıdır ama yazıcısız yapılabilir. |
+| `worksheet_kind` | `TEXT` | `CHECK` `nokta-birlestir` ya da `labirent` | Etkinliğin kağıt türü. `NULL` ise türü Gemini seçer. |
 
 ### `activity_disabilities`
 
@@ -283,7 +285,7 @@ Birincil anahtar `(child_id, interest_id)`.
 | `GET /api/children` | Oturumdaki ebeveynin ailesine ait çocukları okur | Her çocuk için yaş, test durumu ve onaylanan hedefler döner. |
 | `PUT /api/children/:id/development-assessment` | Çocuk ve aile kimliği üzerinden `UPDATE` | `answers` ve `developmentGoals` zorunlu. Test durumu ile onaylanan hedefleri kaydeder ve güncellenen çocuk profilini döner. |
 | `GET /api/children/:id/weekly-plan` | Güncel planı okur, yazmaz | Güncel plan: bugünü kapsayan ya da daha ileride başlayan en yeni plan. Yanıt `POST` ile aynı. Plan yoksa ya da her gününde puanlanmış bir etkinlik varsa (bitmiş plan) `404` `{ error: "No plan for this week" }`. |
-| `POST /api/children/:id/weekly-plan` | Güncel planı okur, yoksa ya da bitmişse `weekly_plans` + 7 `plan_days` satırını tek transaction içinde ekler (`ON CONFLICT DO NOTHING`). Bitmiş planın ardından gelen plan onun son gününün ertesinden başlar, yoksa bugünden | Yanıt `{ id, startDate, days: [{ date, domain, difficulty, reason, feedback, activity }] }`. Gün açılmamışsa `activity` `null`. Çocuk ailede değilse `404`. Hiçbir alanda uygun etkinlik yoksa `422` `{ error: "No suitable activities for this child" }`. İsteğe bağlı gövde `{ checkIn: { energy, preference, challenge } }` (değerler `CHECK_IN` enum'ları) yalnızca yeni plan oluşurken prompt'a girer; geçersiz değer `400`. |
+| `POST /api/children/:id/weekly-plan` | Güncel planı okur, yoksa ya da bitmişse `weekly_plans` + 7 `plan_days` satırını tek transaction içinde ekler (`ON CONFLICT DO NOTHING`). Bitmiş planın ardından gelen plan onun son gününün ertesinden başlar, yoksa bugünden. Ailede `Yazıcı` varsa, kurallar bozulmuyorsa 1. gün kağıtlı etkinliği olan bir alana denk getirilir ve o günün etkinliği kağıtlı olanlardan seçilir | Yanıt `{ id, startDate, days: [{ date, domain, difficulty, reason, feedback, activity }] }`. Gün açılmamışsa `activity` `null`. Çocuk ailede değilse `404`. Hiçbir alanda uygun etkinlik yoksa `422` `{ error: "No suitable activities for this child" }`. İsteğe bağlı gövde `{ checkIn: { energy, preference, challenge } }` (değerler `CHECK_IN` enum'ları) yalnızca yeni plan oluşurken prompt'a girer; geçersiz değer `400`. |
 | `POST /api/children/:id/weekly-plan/days/:date/activity` | Uygun etkinliği seçer, `plan_days.activity_id` boşsa yazar | Yanıt tek gün: `activity` `{ id, title, instructions, materials, difficulty, adaptationNote, worksheet }`. `worksheet` etkinlik `printable` ve ailede `Yazıcı` varsa `true`. Gelecek bir gün, önceki günde puanlanmış bir etkinlik olunca açılır; yoksa `400` `{ error: "Finish the previous day first" }`. Planda olmayan gün `404`, o alanda uygun etkinlik kalmamışsa `422`. |
 | `POST /api/children/:id/weekly-plan/days/:date/plain-activity` | Açılmış ama puanlanmamış, çalışma kağıdı teklif edilen etkinliği aynı alandan `printable` olmayan bir etkinlikle değiştirir | Yanıt tek gün. Etkinlikte kağıt teklifi yoksa ya da puanlanmışsa `409`, planda olmayan gün `404`, uygun etkinlik yoksa `422`. Değiştirilen etkinlik "yapıldı" sayılmaz. |
 | `POST /api/children/:id/worksheets` | `activities.printable`, ailenin `users.materials` dizisi ve çocuğun ilgi alanlarını okur, hiçbir şey yazmaz | Gövde `{ activityId, difficulty: 1-3 }`. Gemini yaş, ilgi alanları ve zorluğa göre türü (`nokta-birlestir`, `labirent`), şekli ya da temayı, başlığı ve notu seçer; Gemini yoksa yapay zekasız seçim yapılır. Yanıt `{ kind, title, note, dots? , maze? }`. Kağıtlar sunucuda saklanmaz. Çocuk ailede değilse `404`, etkinlik yazdırılabilir değilse `400`, ailede `Yazıcı` yoksa `422`, aile dakikada 10 isteği aşarsa `429`. |

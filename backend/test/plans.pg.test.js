@@ -680,10 +680,6 @@ test('worksheet: offered only with a printer, generated per family, or swapped f
 
   await printer(['Oyun hamuru', 'Yazıcı']);
   assert.equal((await day()).activity.worksheet, true);
-  setToday('2026-12-21');
-  const preferred = await open(owner, id, '2026-12-21');
-  assert.equal(preferred.json().activity.title, 'dil-kagit', 'with a printer the activity with a worksheet comes first');
-  assert.equal(preferred.json().activity.worksheet, true);
   prompts.length = 0;
   geminiReply = async () => JSON.stringify({ kind: 'nokta-birlestir', shape: 'nota', title: 'Ne çıkacak?', note: 'Birlikte sayın.' });
   const sheet = await create(partner, { activityId: printableId, difficulty: 3 });
@@ -769,4 +765,42 @@ test('a finished plan is followed by the next 7 days at once', { skip }, async (
   setToday('2027-01-10');
   assert.equal((await find()).statusCode, 404);
   assert.equal((await getPlan(owner, id)).json().startDate, '2027-01-10');
+});
+
+test('with a printer the week starts with a worksheet activity', { skip }, async (t) => {
+  setToday('2026-12-19');
+  const { rows: [{ id: printableId }] } = await pool.query(
+    `INSERT INTO activities (title, domain, difficulty, min_age, max_age, instructions, printable, worksheet_kind)
+     VALUES ('dil-kagit', $1, 1, 3, 6, 'Talimat', true, 'labirent') RETURNING id`, [LANG],
+  );
+  t.after(async () => {
+    await pool.query('DELETE FROM plan_day_activities WHERE activity_id = $1', [printableId]);
+    await pool.query('UPDATE plan_days SET activity_id = NULL, feedback = NULL WHERE activity_id = $1', [printableId]);
+    await pool.query('DELETE FROM activities WHERE id = $1', [printableId]);
+  });
+  const drafted = days([COG, 1], [LANG, 3], [GROSS, 2], [LANG, 3], [COG, 1], [GROSS, 2], [LANG, 2]);
+  const withPrinter = await family([child({ interests: ['Müzik'], developmentGoals: [] })]);
+  const without = await family([child({ interests: ['Müzik'], developmentGoals: [] })]);
+  await pool.query("UPDATE users SET materials = materials || '{Yazıcı}' WHERE id = (SELECT user_id FROM children WHERE id = $1)", [withPrinter.ids[0]]);
+
+  replyWith(drafted);
+  const plan = (await getPlan(withPrinter.owner, withPrinter.ids[0])).json();
+  assert.deepEqual(plan.days.map((d) => d.domain), [LANG, COG, GROSS, LANG, COG, GROSS, LANG], 'day 1 swapped with a worksheet domain');
+  const first = (await open(withPrinter.owner, withPrinter.ids[0], '2026-12-19')).json();
+  assert.equal(first.activity.title, 'dil-kagit', 'first day: the worksheet activity before nearer difficulty and interests');
+  assert.equal(first.activity.worksheet, true);
+  const sheet = await app.inject({ method: 'POST', url: `/api/children/${withPrinter.ids[0]}/worksheets`, headers: withPrinter.owner,
+    payload: { activityId: printableId, difficulty: 1 } });
+  assert.equal(sheet.json().kind, 'labirent', 'the activity fixes the kind');
+  await rate(withPrinter.owner, withPrinter.ids[0], '2026-12-19', 'uygun');
+  await open(withPrinter.owner, withPrinter.ids[0], '2026-12-20');
+  await rate(withPrinter.owner, withPrinter.ids[0], '2026-12-20', 'uygun');
+  await open(withPrinter.owner, withPrinter.ids[0], '2026-12-21');
+  await rate(withPrinter.owner, withPrinter.ids[0], '2026-12-21', 'uygun');
+  const later = (await open(withPrinter.owner, withPrinter.ids[0], '2026-12-22')).json();
+  assert.equal(later.activity.title, 'dil-muzik', 'later days rank as usual');
+
+  replyWith(drafted);
+  const plain = (await getPlan(without.owner, without.ids[0])).json();
+  assert.equal(plain.days[0].domain, COG, 'no printer: the plan is kept');
 });

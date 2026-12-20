@@ -3,9 +3,10 @@
 // The materials row that stands for a home printer (migration 015).
 const PRINTER = 'Yazıcı';
 
-export async function isPrintable(q, activityId) {
-  const { rows } = await q.query('SELECT printable FROM activities WHERE id = $1', [activityId]);
-  return rows[0]?.printable === true;
+// { kind } of a printable activity (kind null: Gemini picks), or undefined.
+export async function printableActivity(q, activityId) {
+  const { rows } = await q.query('SELECT worksheet_kind AS kind FROM activities WHERE id = $1 AND printable', [activityId]);
+  return rows[0];
 }
 
 // Materials live on the family owner's row, whose id is the familyId.
