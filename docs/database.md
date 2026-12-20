@@ -18,6 +18,7 @@ erDiagram
     weekly_plans ||--|{ plan_days : "7 gün"
     activities |o--o{ plan_days : "sabitlenen etkinlik"
     activities ||--o{ activity_disabilities : "uygun olduğu engel"
+    activities ||--o{ activity_disability_details : "engel detayına göre istisna"
 
     users {
         SERIAL id PK "Otomatik artan birincil anahtar"
@@ -56,6 +57,7 @@ erDiagram
         DATE birth_date "Doğum tarihi"
         TEXT school "anaokulu / ilkokul / NULL"
         TEXT disability "Engel durumu seçeneği, yoksa NULL"
+        TEXT disability_detail "Engel detayı seçeneği, yoksa NULL"
         TEXT_ARRAY development_goals "Ebeveynin onayladığı gelişim hedefleri"
         BOOLEAN assessment_completed "Gelişim testi tamamlandı mı?"
     }
@@ -78,6 +80,13 @@ erDiagram
         INT activity_id PK,FK
         TEXT disability PK
         TEXT adaptation_note "Uyarlama notu, yoksa NULL"
+    }
+    activity_disability_details {
+        INT activity_id PK,FK
+        TEXT disability PK
+        TEXT detail PK
+        BOOLEAN suitable "Etkinliği ekler ya da çıkarır"
+        TEXT adaptation_note "Engelin notu yerine gösterilen not, yoksa NULL"
     }
     weekly_plans {
         SERIAL id PK
@@ -177,6 +186,7 @@ Birincil anahtar `(user_id, interest_id)`: aynı ilgi alanı bir kullanıcıya i
 | `birth_date` | `DATE` | `NOT NULL` | Doğum tarihi (`YYYY-MM-DD`, API geçersiz günleri reddeder). Gelecekte olamaz, çocuk en fazla 18 yaşında olabilir ve her ebeveyn çocuktan en az 12 yaş büyük olmalıdır (`implausibleDates`, `backend/src/shared/family-rules.js`; frontend'de aynı kurallar `frontend/src/validation.ts`). Sunucu UTC'de çalıştığı için "bugün" bir gün ileri alınır. |
 | `school` | `TEXT` | `CHECK (school IN ('anaokulu', 'ilkokul'))` | Gittiği okul. Okula gitmiyorsa `NULL`. |
 | `disability` | `TEXT` | — | Engel durumu. API yalnızca sabit seçenekleri kabul eder (`backend/src/modules/children/schemas.js`, `DISABILITIES`: `İşitme`, `Görme`, `Fiziksel`, `Otizm`, `Dikkat eksikliği`, `Öğrenme güçlüğü`, `Down sendromu`, `Diğer`). Yoksa `NULL`. Bu kural eklenmeden önce yazılmış serbest metinler kolonda kalabilir. |
+| `disability_detail` | `TEXT` | — | Engel detayı (ör. öğrenme güçlüğünün türü). API yalnızca seçilen engelin seçeneklerini kabul eder (`DISABILITY_DETAILS`, aynı dosya); Down sendromu ve Diğer için detay yoktur. Belirtilmezse ya da "Emin değilim" seçilirse `NULL`. Profilde yalnızca engel değişirse detay `NULL` olur. |
 | `development_goals` | `TEXT[]` | `NOT NULL`, varsayılan `'{}'` | Ebeveynin çocuk için onayladığı gelişim hedefleri. |
 | `assessment_completed` | `BOOLEAN` | `NOT NULL`, varsayılan `FALSE` | Hedef seçmeden tamamlanan testler dahil, çocuğun test durumunu tutar. |
 
@@ -217,6 +227,10 @@ Birincil anahtar `(child_id, interest_id)`.
 
 **Amaç:** Bir etkinliğin hangi engel durumuna uygun olduğu. Satır yoksa etkinlik o engele **uygun değildir**. `adaptation_note` doluysa yalnızca o engeldeki çocuğun ebeveynine gösterilir. Birincil anahtar `(activity_id, disability)`. `disability` değerleri `children.disability` seçenekleriyle aynıdır.
 
+### `activity_disability_details`
+
+**Amaç:** Engel detayı verilmiş çocuklar için `activity_disabilities` kuralının istisnaları (`012_disability_details.sql`). `suitable = TRUE` etkinliği o detaydaki çocuğa açar (engele uygun işaretli olmasa da), `FALSE` kapatır (ör. hiç görmeyen çocuğa taklit etkinlikleri). `adaptation_note` doluysa engelin notu yerine gösterilir; boşsa engelin notu kalır. Satır yoksa engelin kuralı geçerlidir. Birincil anahtar `(activity_id, disability, detail)`. Kapatılan satırda not olamaz. Uzman incelemesinden geçmemiştir. Testler her detay için her alanda malzemesiz bir etkinlik kaldığını doğrular.
+
 ### `weekly_plans`
 
 **Amaç:** Bir çocuğun 7 günlük planı: `start_date` ve sonraki 6 gün. Yeni plan yalnızca bugünü kapsayan plan yoksa bugünden başlar, bu yüzden planlar çakışmaz. `UNIQUE (child_id, start_date)` aynı anda gelen iki isteğin tek plan oluşturmasını sağlar. Çocuk silinince planları da silinir.
@@ -231,7 +245,7 @@ Birincil anahtar `(child_id, interest_id)`.
 | `activity_id` | Gün ilk açıldığında seçilen etkinlik. `NULL` ise gün henüz açılmamıştır. Sonraki açılışlar aynı etkinliği döner. |
 | `feedback` | `kolay`, `uygun` veya `zor`. Yalnızca açılmış günde verilebilir (`CHECK`). |
 
-**Etkinlik seçimi:** Uygun etkinlikler gereken bütün malzemeleri evde olan ve (çocuğun engel durumu varsa) o engele açıkça uygun işaretlenmiş etkinliklerdir. Bu koşullar gevşetilmez. Yaş bir filtre değildir: hiçbir etkinliğin aralığına girmeyen çocuğa da yaşına en yakın etkinlikler önerilir. Sıralama: önce yaş aralığına en yakın olanlar (aralığın içindekiler en önde), sonra çocuğun daha önce hiçbir güne sabitlenmemiş etkinlikleri, sonra zorluğu günün zorluğuna yakın olanlar, sonra çocuğun ilgi alanlarıyla en çok örtüşenler.
+**Etkinlik seçimi:** Uygun etkinlikler gereken bütün malzemeleri evde olan ve (çocuğun engel durumu varsa) o engele açıkça uygun işaretlenmiş etkinliklerdir; çocuğun engel detayı için `activity_disability_details` satırı varsa o satır karar verir. Bu koşullar gevşetilmez. Yaş bir filtre değildir: hiçbir etkinliğin aralığına girmeyen çocuğa da yaşına en yakın etkinlikler önerilir. Sıralama: önce yaş aralığına en yakın olanlar (aralığın içindekiler en önde), sonra çocuğun daha önce hiçbir güne sabitlenmemiş etkinlikleri, sonra çocuğun engel detayı için satırı olanlar, sonra zorluğu günün zorluğuna yakın olanlar, sonra çocuğun ilgi alanlarıyla en çok örtüşenler.
 
 **Geçerli plan:** Tam 7 gün. Yalnızca çocuk için uygun etkinliği olan alanlar kullanılır. Uygun etkinliği olan her seçili hedef en az bir kez yer alır ve bu hedefler toplamda en az 4 gündür. Hedef yoksa tüm uygun alanlar kullanılabilir. Birden fazla alan varsa aynı alan iki gün üst üste gelmez. Gemini'nin yanıtı bu kurallarla doğrulanır. Yanıt geçersizse, hata verirse ya da 10 saniyede gelmezse aynı kurallara uyan yedek plan kurulur. Yedek planın zorluğu son 14 gündeki son geri bildirimden gelir: o günün zorluğu `kolay` ile bir artar, `zor` ile bir azalır (1–3). Geri bildirim yoksa zorluk 2'dir.
 
