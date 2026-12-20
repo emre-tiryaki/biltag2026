@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import type { apiRequest } from './api';
 import AppHeader from './AppHeader';
-import { DISABILITIES, GENDERS, ROLES, SCHOOLS } from './profileOptions';
+import { DISABILITIES, DISABILITY_DETAILS, GENDERS, ROLES, SCHOOLS } from './profileOptions';
 import { today } from './quiz/Calendar';
 import Choice from './quiz/Choice';
 import { okName, parentDateError } from './validation';
@@ -31,6 +31,7 @@ type Child = {
   birthDate: string;
   school: string | null;
   disability: string | null;
+  disabilityDetail: string | null;
   interests: number[];
 };
 type Partner = { email: string; firstName: string | null; lastName: string | null; role: string | null };
@@ -93,7 +94,10 @@ export default function Profile({ request, onClose, onChildSaved }: {
       if (isChild) {
         onChildSaved(data);
         setProfile((current) => current && ({
-          ...current, children: current.children.map((child) => child.id === person.id ? { ...child, ...changes } : child),
+          ...current, children: current.children.map((child) => child.id !== person.id ? child : {
+            // the server drops the detail when only the disability changes
+            ...child, ...('disability' in changes && { disabilityDetail: null }), ...changes,
+          }),
         }));
       } else {
         setProfile((current) => current && ({ ...current, parent: data }));
@@ -230,12 +234,7 @@ function ProfileForm({ person, interests, saving, onSave }: {
         {isChild && (
           <>
             <SelectField name="school" label="Okul" value={person.school} options={SCHOOLS} />
-            <SelectField name="disability" label="Engel durumu" value={person.disability}
-              options={[
-                { value: null, label: 'Yok' },
-                ...DISABILITIES.map((value) => ({ value, label: value })),
-                ...(person.disability && !DISABILITIES.includes(person.disability) ? [{ value: person.disability, label: person.disability }] : []),
-              ]} />
+            <DisabilityFields disability={person.disability} detail={person.disabilityDetail} />
           </>
         )}
         <fieldset className="ma-profile-interests">
@@ -371,13 +370,34 @@ function NameField({ name, label, value }: { name: string; label: string; value:
   );
 }
 
-function SelectField({ name, label, value, options }: {
+// The detail choices follow the disability selected in the form; a new disability starts without a detail.
+function DisabilityFields({ disability, detail }: { disability: string | null; detail: string | null }) {
+  const [selected, setSelected] = useState(disability);
+  const details = selected ? DISABILITY_DETAILS[selected] : undefined;
+  return (
+    <>
+      <SelectField name="disability" label="Engel durumu" value={disability} onChange={setSelected}
+        options={[
+          { value: null, label: 'Yok' },
+          ...DISABILITIES.map((value) => ({ value, label: value })),
+          ...(disability && !DISABILITIES.includes(disability) ? [{ value: disability, label: disability }] : []),
+        ]} />
+      {selected && details && (
+        <SelectField key={selected} name="disabilityDetail" label="Engel detayı" value={selected === disability ? detail : null}
+          options={[{ value: null, label: 'Emin değilim' }, ...details.map((value) => ({ value, label: value }))]} />
+      )}
+    </>
+  );
+}
+
+function SelectField({ name, label, value, options, onChange }: {
   name: string; label: string; value: string | null; options: readonly { value: string | null; label: string }[];
+  onChange?: (value: string | null) => void;
 }) {
   return (
     <label className="duo-field">
       <span>{label}</span>
-      <select className="duo-input" name={name} defaultValue={value ?? ''}>
+      <select className="duo-input" name={name} defaultValue={value ?? ''} onChange={onChange && ((e) => onChange(e.target.value || null))}>
         {options.map((option) => <option key={option.value ?? ''} value={option.value ?? ''}>{option.label}</option>)}
       </select>
     </label>

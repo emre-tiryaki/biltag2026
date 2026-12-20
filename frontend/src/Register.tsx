@@ -7,11 +7,11 @@ import QuizShell from './quiz/QuizShell';
 import { useQuiz, type QuizStep } from './quiz/useQuiz';
 import { badName, childDateError, MAX_PARENT_AGE, okName, parentDateError } from './validation';
 import { assessmentSteps, type AssessmentDraft } from './DevelopmentAssessment';
-import { DISABILITIES, GENDERS, ROLES, SCHOOLS } from './profileOptions';
+import { DISABILITIES, DISABILITY_DETAILS, GENDERS, ROLES, SCHOOLS } from './profileOptions';
 
 type Interest = { id: number; name: string; icon: string };
 // undefined = not answered yet; null = "gitmiyor" / "yok"
-type Child = { name: string; gender?: 'kiz' | 'erkek'; birthDate: string; school?: 'anaokulu' | 'ilkokul' | null; disability?: string | null; interests: number[]; assessment?: AssessmentDraft };
+type Child = { name: string; gender?: 'kiz' | 'erkek'; birthDate: string; school?: 'anaokulu' | 'ilkokul' | null; disability?: string | null; disabilityDetail?: string | null; interests: number[]; assessment?: AssessmentDraft };
 
 const MAX_CHILDREN = 10;
 const HOURS_PER_DAY = 24;
@@ -261,13 +261,32 @@ export default function Register({ onSignedIn, onClose }: { onSignedIn: (email: 
           body: (
             <div className="ma-choices">
               {[null, ...DISABILITIES].map((d) => (
-                <Choice key={d ?? 'yok'} selected={c.disability === d} onClick={() => setChild(i, { disability: d })}>
+                <Choice key={d ?? 'yok'} selected={c.disability === d}
+                  onClick={() => setChild(i, { disability: d, ...(d !== c.disability && { disabilityDetail: undefined }) })}>
                   {d ?? 'Yok'}
                 </Choice>
               ))}
             </div>
           ),
         },
+        ...(c.disability && DISABILITY_DETAILS[c.disability]
+          ? [{
+              title: `${who} için hangisi daha yakın?`,
+              valid: c.disabilityDetail !== undefined,
+              body: (
+                <>
+                  <p className="duo-muted ma-hint">Etkinlik önerilerini buna göre seçeceğiz.</p>
+                  <div className="ma-choices">
+                    {[...DISABILITY_DETAILS[c.disability], null].map((d) => (
+                      <Choice key={d ?? 'emin-degilim'} selected={c.disabilityDetail === d} onClick={() => setChild(i, { disabilityDetail: d })}>
+                        {d ?? 'Emin değilim'}
+                      </Choice>
+                    ))}
+                  </div>
+                </>
+              ),
+            }]
+          : []),
         ...assessmentSteps(
           who,
           c.assessment ?? { answers: [], goals: [] },
@@ -342,7 +361,7 @@ export default function Register({ onSignedIn, onClose }: { onSignedIn: (email: 
         ...(family && { partner: { email: partner.email, password: partner.password, firstName: partner.firstName,
           lastName: partner.lastName, birthDate: partner.birthDate, interests: partner.interests } }),
         children: children.map(({ assessment, ...c }) => ({
-          ...c, school: c.school ?? null, disability: c.disability ?? null,
+          ...c, school: c.school ?? null, disability: c.disability ?? null, disabilityDetail: c.disabilityDetail ?? null,
           developmentAnswers: assessment?.answers,
           developmentGoals: assessment?.goals ?? [],
         })),
