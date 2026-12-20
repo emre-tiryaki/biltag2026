@@ -100,14 +100,16 @@ async function family(children) {
   const parent = { password: 'password123', lastName: 'Yılmaz', birthDate: '1990-03-15', interests: [] };
   const owner = { ...parent, email: `anne${families}@example.com`, firstName: 'Ayşe' };
   const partner = { ...parent, email: `baba${families}@example.com`, firstName: 'Mehmet' };
+  // own client address per family: register and login allow 5 requests a minute per client
+  const remoteAddress = `10.0.${Math.floor(families / 250)}.${families % 250}`;
   const res = await app.inject({
-    method: 'POST', url: '/api/register', headers: apiHeaders, payload: {
+    method: 'POST', url: '/api/register', headers: apiHeaders, remoteAddress, payload: {
       ...owner, role: 'anne', materials: ['Oyun hamuru'], dailyMinutes: 30, partner,
       children: children.map((c) => ({ ...c, interests: c.interests.map(() => music) })),
     },
   });
   assert.equal(res.statusCode, 201, res.body);
-  const login = await app.inject({ method: 'POST', url: '/api/login', headers: apiHeaders, payload: { email: partner.email, password: parent.password } });
+  const login = await app.inject({ method: 'POST', url: '/api/login', headers: apiHeaders, remoteAddress, payload: { email: partner.email, password: parent.password } });
   const ids = (await app.inject({ url: '/api/children', headers: sessionHeaders(res) })).json().map((c) => c.id);
   return {
     owner: sessionHeaders(res),
