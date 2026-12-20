@@ -10,6 +10,7 @@ import Resources from './worksheets/Resources';
 
 const childName = (child: ChildSummary) => child.name ?? 'Çocuğunuz';
 const iconOf = (domain: string) => DEVELOPMENT_GOALS.find((goal) => goal.name === domain)?.icon ?? '⭐';
+const MAX_GOALS = 3;
 const FEEDBACK = { kolay: '😎 Kolay geldi', uygun: '👍 Tam kararında', zor: '😅 Zor geldi' };
 
 export default function Dashboard({ request, email, onLogout, logoutPending, logoutError, onPasswordChanged }: {
@@ -79,7 +80,7 @@ export default function Dashboard({ request, email, onLogout, logoutPending, log
           </button>
         </>
       } />
-      <main className="ma-main">
+      <main className="ma-main ma-main--wide">
         <img className="ma-hero" src="/logo.svg" alt="" />
         <h1 className="duo-title">Hoş geldin!</h1>
         <p className="duo-muted">{email} olarak giriş yaptın. Bugün yeni bir minik adım atalım mı?</p>
@@ -93,7 +94,9 @@ export default function Dashboard({ request, email, onLogout, logoutPending, log
             }}>Tekrar dene</button>
           </>
         )}
-        {children?.map((child) => (
+        {children && children.length > 0 && (
+        <div className="ma-child-row" role="region" aria-label="Çocuk profilleri" tabIndex={0}>
+        {children.map((child) => (
           <section className="duo-card ma-child-profile" key={child.id}>
             <div className="ma-child-profile__head">
               <span className="ma-child-profile__avatar" aria-hidden="true">🧒</span>
@@ -105,7 +108,13 @@ export default function Dashboard({ request, email, onLogout, logoutPending, log
             <h3 className="ma-section-label">Gelişim hedefleri</h3>
             {child.developmentGoals.length > 0 ? (
               <ul className="ma-goal-list">
-                {child.developmentGoals.map((goal) => <li key={goal}>{goal}</li>)}
+                {child.developmentGoals.slice(0, MAX_GOALS).map((goal) => <li key={goal}>{goal}</li>)}
+                {child.developmentGoals.length > MAX_GOALS && (
+                  <li className="ma-goal-list__more" title={child.developmentGoals.slice(MAX_GOALS).join(', ')}>
+                    +{child.developmentGoals.length - MAX_GOALS}
+                    <span className="sr-only"> hedef daha: {child.developmentGoals.slice(MAX_GOALS).join(', ')}</span>
+                  </li>
+                )}
               </ul>
             ) : (
               <p className="duo-muted ma-goal-empty">
@@ -124,7 +133,7 @@ export default function Dashboard({ request, email, onLogout, logoutPending, log
                           <strong>{domain}</strong>
                           <span className="duo-muted"> · {count} etkinlik</span>
                           <ul className="ma-learned__recent">
-                            {recent.map((activity) => (
+                            {recent.slice(0, 1).map((activity) => (
                               <li key={activity.title}>{activity.title} <span className="ma-learned__feedback">{FEEDBACK[activity.feedback]}</span></li>
                             ))}
                           </ul>
@@ -137,6 +146,7 @@ export default function Dashboard({ request, email, onLogout, logoutPending, log
                 )}
               </>
             )}
+            <div className="ma-child-profile__actions">
             {child.assessmentCompleted && (
               <button className="duo-btn duo-btn--primary duo-btn--block" onClick={() => setPlanChild(child)}>
                 Haftalık plan
@@ -146,8 +156,11 @@ export default function Dashboard({ request, email, onLogout, logoutPending, log
               onClick={() => setActiveChild(child)}>
               {child.assessmentCompleted ? 'Testi yeniden çöz' : 'Gelişim testini çöz'}
             </button>
+            </div>
           </section>
         ))}
+        </div>
+        )}
         {logoutError && <p className="duo-error" role="alert">{logoutError}</p>}
         <button className="duo-btn duo-btn--ghost duo-btn--block" onClick={onLogout} disabled={logoutPending}>Çıkış yap</button>
       </main>
