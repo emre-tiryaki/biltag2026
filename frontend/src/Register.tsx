@@ -46,7 +46,7 @@ export default function Register({ onSignedIn, onClose }: { onSignedIn: (email: 
   // undefined = not answered yet
   const [family, setFamily] = useState<boolean>();
   const [birthDate, setBirthDate] = useState('');
-  const [partner, setPartnerState] = useState({ firstName: '', lastName: '', birthDate: '', interests: [] as number[], email: '', password: '', confirm: '' });
+  const [partner, setPartnerState] = useState({ firstName: '', lastName: '', birthDate: '', interests: [] as number[], email: '' });
   const setPartner = (patch: Partial<typeof partner>) => setPartnerState((p) => ({ ...p, ...patch }));
 
   useEffect(() => {
@@ -91,7 +91,6 @@ export default function Register({ onSignedIn, onClose }: { onSignedIn: (email: 
 
   const strength = passwordStrength(password);
   const mismatch = confirm !== '' && password !== confirm;
-  const partnerMismatch = partner.confirm !== '' && partner.password !== partner.confirm;
   // the second parent always has the other role (see backend)
   const [partnerNoun, partnerOf, partnerAcc] = role === 'baba' ? ['Anne', 'Annenin', 'Anneyi'] : ['Baba', 'Babanın', 'Babayı'];
   const partnerWho = partner.firstName.trim() || partnerNoun;
@@ -333,22 +332,15 @@ export default function Register({ onSignedIn, onClose }: { onSignedIn: (email: 
     },
     ...(family
       ? [{
-          title: `${partnerOf} hesap bilgileri`,
-          valid: partner.email !== '' && !sameEmail && partner.password.length >= 8 && partner.password === partner.confirm,
+          title: `${partnerOf} e-postası`,
+          valid: partner.email !== '' && !sameEmail,
           body: (
             <>
-              <p className="duo-muted ma-hint">{partnerNoun} şifresini kendisi belirler, giriş yaptıktan sonra kendi onayını verir.</p>
+              <p className="duo-muted ma-hint">{partnerNoun} davet bağlantısından e-postasını doğrular ve şifresini belirler.</p>
               <input className={`duo-input ma-gap${sameEmail ? ' duo-input--error' : ''}`} type="email" aria-label={`${partnerOf} e-postası`}
                 placeholder={`${partnerOf} e-postası`} required autoFocus autoComplete="off" aria-invalid={sameEmail}
                 value={partner.email} onChange={(e) => setPartner({ email: e.target.value })} />
               {sameEmail && <span className="duo-error">{partnerNoun} için farklı bir e-posta yazar mısın?</span>}
-              <input className="duo-input ma-gap" type="password" aria-label={`${partnerOf} şifresi`} placeholder={`${partnerOf} şifresi (en az 8 karakter)`}
-                required minLength={8} maxLength={72} autoComplete="new-password"
-                value={partner.password} onChange={(e) => setPartner({ password: e.target.value })} />
-              <input className={`duo-input ma-gap${partnerMismatch ? ' duo-input--error' : ''}`} type="password"
-                aria-label={`${partnerOf} şifresini doğrula`} placeholder={`${partnerOf} şifresini doğrula`} required autoComplete="new-password"
-                aria-invalid={partnerMismatch} value={partner.confirm} onChange={(e) => setPartner({ confirm: e.target.value })} />
-              {partnerMismatch && <span className="duo-error">Şifreler eşleşmiyor.</span>}
             </>
           ),
         }]
@@ -368,7 +360,7 @@ export default function Register({ onSignedIn, onClose }: { onSignedIn: (email: 
       body: JSON.stringify({
         email, password, firstName, lastName, role, birthDate, interests, materials, dailyMinutes,
         ...consent.payload,
-        ...(family && { partner: { email: partner.email, password: partner.password, firstName: partner.firstName,
+        ...(family && { partner: { email: partner.email, firstName: partner.firstName,
           lastName: partner.lastName, birthDate: partner.birthDate, interests: partner.interests } }),
         children: children.map(({ assessment, ...c }) => ({
           ...c, school: c.school ?? null, disability: c.disability ?? null, disabilityDetail: c.disabilityDetail ?? null,

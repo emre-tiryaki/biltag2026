@@ -20,13 +20,14 @@ const MODULES = [catalogRoutes, developmentRoutes, authRoutes, childrenRoutes, p
 // gemini: prompt => reply text, replaced in tests so they never call the real API.
 export function buildApp({
   db, jwtSecret, secureCookies = false, logger = false,
-  now = () => new Date(), gemini = generateText, trustProxy = false, consentController,
+  now = () => new Date(), gemini = generateText, trustProxy = false, consentController, sendAccountMail = null,
 }) {
   const app = Fastify({ logger, trustProxy });
   app.decorate('db', db);
   // the product's calendar day, used to determine children's ages
   app.decorate('today', () => istanbulDate(now()));
   app.decorate('gemini', gemini);
+  app.decorate('sendAccountMail', sendAccountMail);
   app.decorate('consentDocuments', consentDocuments(consentController));
   app.setErrorHandler(errorHandler);
   app.decorate('sessionCookieOptions', { path: '/api', httpOnly: true, sameSite: 'strict', secure: secureCookies });

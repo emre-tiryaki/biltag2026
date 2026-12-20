@@ -11,8 +11,9 @@ const childName = (child: ChildSummary) => child.name ?? 'Çocuğunuz';
 const iconOf = (domain: string) => DEVELOPMENT_GOALS.find((goal) => goal.name === domain)?.icon ?? '⭐';
 const FEEDBACK = { kolay: '😎 Kolay geldi', uygun: '👍 Tam kararında', zor: '😅 Zor geldi' };
 
-export default function Dashboard({ request, email, onLogout, logoutPending, logoutError }: {
+export default function Dashboard({ request, email, onLogout, logoutPending, logoutError, onPasswordChanged }: {
   request: typeof apiRequest; email: string; onLogout: () => void; logoutPending: boolean; logoutError: string;
+  onPasswordChanged: () => void;
 }) {
   const [children, setChildren] = useState<ChildSummary[]>();
   const [activeChild, setActiveChild] = useState<ChildSummary>();
@@ -39,7 +40,7 @@ export default function Dashboard({ request, email, onLogout, logoutPending, log
   }
 
   if (profileOpen) return (
-    <Profile request={request} onChildSaved={updateChild} onClose={() => {
+    <Profile request={request} onChildSaved={updateChild} onPasswordChanged={onPasswordChanged} onClose={() => {
       setProfileOpen(false);
       setLoadError(false);
       setAttempt((value) => value + 1);

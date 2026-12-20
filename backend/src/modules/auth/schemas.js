@@ -18,9 +18,17 @@ export const parentProfileFields = {
 export const partnerInput = {
   type: 'object',
   additionalProperties: false,
-  required: ['email', 'password', 'firstName', 'lastName', 'birthDate', 'interests'],
-  properties: { email, password, firstName: name, lastName: name, birthDate: date, interests: interestIds },
+  required: ['email', 'firstName', 'lastName', 'birthDate', 'interests'],
+  properties: { email, firstName: name, lastName: name, birthDate: date, interests: interestIds },
 };
+
+const body = (properties) => ({
+  body: { type: 'object', additionalProperties: false, required: Object.keys(properties), properties },
+});
+
+export const emailRequest = body({ email });
+export const linkPassword = body({ token: { type: 'string', pattern: '^[A-Za-z0-9_-]{43}$' }, password });
+export const passwordChange = body({ currentPassword: password, password });
 
 export const registration = {
   body: {

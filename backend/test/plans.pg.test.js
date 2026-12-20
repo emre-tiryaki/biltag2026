@@ -24,6 +24,7 @@ let seed;
 let clock;
 const prompts = [];
 const logs = [];
+const accountMessages = new Map();
 let geminiReply;
 const setToday = (date) => { clock = new Date(`${date}T09:00:00Z`); };
 const days = (...domains) => domains.map(([domain, difficulty]) => ({ domain, difficulty, reason: `${domain} için` }));
@@ -76,6 +77,7 @@ before(async () => {
     now: () => clock,
     logger: { level: 'warn', stream: { write: (line) => logs.push(JSON.parse(line)) } },
     gemini: async (prompt) => { prompts.push(prompt); return geminiReply(prompt); },
+    sendAccountMail: async (message) => { accountMessages.set(message.email, message); },
   });
 });
 
@@ -99,8 +101,8 @@ const child = (overrides) => ({
 async function family(children) {
   families += 1;
   const music = (await pool.query("SELECT id FROM interests WHERE name = 'Müzik'")).rows[0].id;
-  const parent = { password: 'password123', lastName: 'Yılmaz', birthDate: '1990-03-15', interests: [] };
-  const owner = { ...parent, email: `anne${families}@example.com`, firstName: 'Ayşe' };
+  const parent = { lastName: 'Yılmaz', birthDate: '1990-03-15', interests: [] };
+  const owner = { ...parent, password: 'password123', email: `anne${families}@example.com`, firstName: 'Ayşe' };
   const partner = { ...parent, email: `baba${families}@example.com`, firstName: 'Mehmet' };
   // own client address per family: register and login allow 5 requests a minute per client
   const remoteAddress = `10.0.${Math.floor(families / 250)}.${families % 250}`;
@@ -111,7 +113,12 @@ async function family(children) {
     },
   });
   assert.equal(res.statusCode, 201, res.body);
-  const login = await app.inject({ method: 'POST', url: '/api/login', headers: apiHeaders, remoteAddress, payload: { email: partner.email, password: parent.password } });
+  const password = 'partner-password';
+  const { token } = accountMessages.get(partner.email);
+  const accepted = await app.inject({ method: 'POST', url: '/api/account/invitation/accept', headers: apiHeaders, remoteAddress,
+    payload: { token, password } });
+  assert.equal(accepted.statusCode, 204, accepted.body);
+  const login = await app.inject({ method: 'POST', url: '/api/login', headers: apiHeaders, remoteAddress, payload: { email: partner.email, password } });
   assert.equal(login.statusCode, 200, login.body);
   const partnerHeaders = sessionHeaders(login);
   assert.equal((await app.inject({ url: '/api/children', headers: partnerHeaders })).statusCode, 403);
@@ -130,6 +137,79 @@ const open = (headers, id, date) => app.inject({ method: 'POST', url: `/api/chil
 const next = (headers, id, date) => app.inject({ method: 'POST', url: `/api/children/${id}/weekly-plan/days/${date}/next-activity`, headers });
 const rate = (headers, id, date, feedback) => app.inject({
   method: 'PUT', url: `/api/children/${id}/weekly-plan/days/${date}/feedback`, headers, payload: { feedback },
+});
+
+test('legacy partner verifies by email with an expiring single-use invitation', { skip }, async () => {
+  const { owner, partner } = await family([child()]);
+  const me = (headers) => app.inject({ url: '/api/me', headers });
+  let { email } = (await me(partner)).json();
+  // Simulate a partner created before email verification existed.
+  await pool.query('UPDATE users SET email_verified_at = NULL WHERE email = $1', [email]);
+  assert.equal((await me(partner)).statusCode, 401);
+
+  const post = (route, payload, headers = apiHeaders) =>
+    app.inject({ method: 'POST', url: `/api/account/${route}`, headers, payload });
+  const logIn = (password) => app.inject({ method: 'POST', url: '/api/login', headers: apiHeaders, payload: { email, password } });
+  assert.equal((await logIn('partner-password')).statusCode, 401);
+  assert.equal((await post('invitation/resend', undefined)).statusCode, 401);
+  assert.equal((await post('invitation/resend', undefined, owner)).statusCode, 204);
+  const { token: expired } = accountMessages.get(email);
+  const { rows: [stored] } = await pool.query(
+    'SELECT digest FROM account_links JOIN users ON users.id = user_id WHERE email = $1', [email],
+  );
+  assert.notEqual(stored.digest, expired);
+  await pool.query(
+    `UPDATE account_links SET issued_at = now() - INTERVAL '25 hours', expires_at = now() - INTERVAL '1 hour'
+     WHERE digest = $1`, [stored.digest],
+  );
+  assert.equal((await post('invitation/accept', { token: expired, password: 'replacement-one' })).statusCode, 400);
+  assert.equal((await post('invitation/resend', undefined, owner)).statusCode, 204);
+  const superseded = accountMessages.get(email).token;
+  const correctedEmail = `corrected-${email}`;
+  const correct = (headers, address) => app.inject({
+    method: 'PATCH', url: '/api/account/invitation', headers, payload: { email: address },
+  });
+  assert.equal((await correct(partner, correctedEmail)).statusCode, 401);
+  assert.equal((await correct(owner, (await me(owner)).json().email)).statusCode, 409);
+  const corrected = await correct(owner, correctedEmail);
+  assert.equal(corrected.statusCode, 200, corrected.body);
+  email = corrected.json().email;
+  assert.equal(email, correctedEmail);
+  assert.equal((await post('invitation/accept', { token: superseded, password: 'replacement-one' })).statusCode, 400);
+  const { token } = accountMessages.get(email);
+  const attempts = await Promise.all(['replacement-one', 'replacement-two'].map(
+    (password) => post('invitation/accept', { token, password }),
+  ));
+  assert.deepEqual(attempts.map((response) => response.statusCode).sort(), [204, 400]);
+  const password = attempts[0].statusCode === 204 ? 'replacement-one' : 'replacement-two';
+  assert.equal((await me(partner)).statusCode, 401);
+  const activated = await logIn(password);
+  assert.equal(activated.statusCode, 200, activated.body);
+  assert.equal(activated.json().consentRequired, true);
+  assert.equal((await correct(owner, 'another@example.com')).statusCode, 404);
+});
+
+test('password reset and change invalidate database sessions and issued links', { skip, timeout: 8000 }, async (t) => {
+  const { owner } = await family([child()]);
+  const me = () => app.inject({ url: '/api/me', headers: owner });
+  const { email } = (await me()).json();
+  const delivery = Promise.withResolvers();
+  const recoveryApp = buildApp({ db: pool, jwtSecret: 'test-secret', sendAccountMail: delivery.resolve });
+  t.after(() => recoveryApp.close());
+  const post = (route, payload, headers = apiHeaders) =>
+    recoveryApp.inject({ method: 'POST', url: `/api/${route}`, headers, payload });
+  assert.equal((await post('account/password/forgot', { email })).statusCode, 202);
+  const { token } = await delivery.promise;
+  assert.equal((await post('account/password/reset', { token, password: 'recovered-password' })).statusCode, 204);
+  assert.equal((await me()).statusCode, 401);
+  assert.equal((await post('account/password/reset', { token, password: 'recovered-password' })).statusCode, 400);
+  const login = await post('login', { email, password: 'recovered-password' });
+  assert.equal(login.statusCode, 200, login.body);
+  const headers = sessionHeaders(login);
+  const changed = await post('account/password/change', { currentPassword: 'recovered-password', password: 'changed-password' }, headers);
+  assert.equal(changed.statusCode, 204, changed.body);
+  assert.equal((await app.inject({ url: '/api/me', headers })).statusCode, 401);
+  assert.equal((await post('login', { email, password: 'changed-password' })).statusCode, 200);
 });
 
 test('session revocation and user deletion apply across backend instances', { skip }, async (t) => {

@@ -28,6 +28,94 @@ const sessionHeaders = (response) => ({ ...apiHeaders, cookie: sessionCookie(res
 const acceptConsent = (app, headers, payload = consent) =>
   app.inject({ method: 'POST', url: '/api/consent', headers, payload });
 
+function captureAccountMail() {
+  const messages = [];
+  return { messages, sendAccountMail: async (message) => { messages.push(message); } };
+}
+
+test('partner must set a password using an emailed invitation before logging in', async (t) => {
+  const db = fakeDb();
+  const { messages, sendAccountMail } = captureAccountMail();
+  const app = buildApp({ db, jwtSecret: 'test-secret', sendAccountMail });
+  t.after(() => app.close());
+  const post = (route, payload) => app.inject({ method: 'POST', url: `/api/${route}`, headers: apiHeaders, payload });
+  const registered = await post('register', { ...signup, partner: baba });
+  assert.equal(registered.statusCode, 201, registered.body);
+  const password = 'partner-password';
+  const login = () => post('login', { email: baba.email, password });
+  assert.equal((await login()).statusCode, 401);
+  assert.equal(db.tables.users[1].password_hash, null);
+  assert.equal(messages.length, 1);
+  const [{ email, purpose, token }] = messages;
+  assert.equal(email, baba.email.toLowerCase());
+  assert.equal(purpose, 'invite');
+  assert.equal((await post('account/password/reset', { token, password })).statusCode, 400);
+  assert.equal((await post('account/invitation/accept', { token, password })).statusCode, 204);
+  assert.equal((await post('account/invitation/accept', { token, password })).statusCode, 400);
+  const signedIn = await login();
+  assert.equal(signedIn.statusCode, 200);
+  const headers = sessionHeaders(signedIn);
+  assert.equal((await app.inject({ url: '/api/children', headers })).statusCode, 403);
+  assert.equal((await acceptConsent(app, headers)).statusCode, 204);
+  assert.equal((await app.inject({ url: '/api/children', headers })).statusCode, 200);
+});
+
+test('password reset and change revoke sessions and preserve generic recovery responses', async (t) => {
+  const { messages, sendAccountMail } = captureAccountMail();
+  const app = buildApp({ db: fakeDb(), jwtSecret: 'test-secret', sendAccountMail });
+  t.after(() => app.close());
+  const post = (route, payload, headers = apiHeaders) =>
+    app.inject({ method: 'POST', url: `/api/${route}`, headers, payload });
+  const registered = await post('register', signup);
+  const login = (password) => post('login', { email: signup.email, password });
+  const second = await login(signup.password);
+  const me = (response) => app.inject({ url: '/api/me', headers: sessionHeaders(response) });
+  const unknown = await post('account/password/forgot', { email: 'unknown@example.com' });
+  const known = await post('account/password/forgot', { email: signup.email });
+  assert.equal(known.statusCode, 202);
+  assert.equal(unknown.statusCode, known.statusCode);
+  assert.equal(unknown.body, known.body);
+  await new Promise(setImmediate);
+  assert.equal(messages.length, 1);
+  const [{ token, purpose }] = messages;
+  assert.equal(purpose, 'reset');
+  const newPassword = 'recovered-password';
+  assert.equal((await post('account/password/reset', { token, password: newPassword })).statusCode, 204);
+  assert.equal((await me(registered)).statusCode, 401);
+  assert.equal((await me(second)).statusCode, 401);
+  assert.equal((await login(signup.password)).statusCode, 401);
+  const recovered = await login(newPassword);
+  assert.equal(recovered.statusCode, 200);
+  const change = (currentPassword) => post('account/password/change', {
+    currentPassword, password: 'changed-password',
+  }, sessionHeaders(recovered));
+  assert.equal((await change(signup.password)).statusCode, 400);
+  assert.equal((await me(recovered)).statusCode, 200);
+  assert.equal((await change(newPassword)).statusCode, 204);
+  assert.equal((await me(recovered)).statusCode, 401);
+  assert.equal((await login('changed-password')).statusCode, 200);
+});
+
+test('an SMTP failure while resending preserves the previous invitation', async (t) => {
+  const db = fakeDb();
+  const messages = [];
+  const app = buildApp({
+    db, jwtSecret: 'test-secret', sendAccountMail: async (message) => {
+      if (messages.length) throw new Error('SMTP unavailable');
+      messages.push(message);
+    },
+  });
+  t.after(() => app.close());
+  const registered = await registrationRequests(app)({ ...signup, partner: baba });
+  assert.equal(registered.statusCode, 201);
+  db.tables.accountLinks[0].issuedAt = Date.now() - 120000;
+  const resend = await app.inject({
+    method: 'POST', url: '/api/account/invitation/resend', headers: sessionHeaders(registered),
+  });
+  assert.equal(resend.statusCode, 503);
+  await acceptInvitation(app, messages[0].token);
+});
+
 test('cookie sessions expire, use current database identity and are revoked by logout', async (t) => {
   const db = fakeDb();
   const app = buildApp({ db, jwtSecret: 'test-secret', secureCookies: true });
@@ -305,11 +393,20 @@ test('disability detail is edited with its disability', async (t) => {
   assert.equal(stored().disability_detail, null);
 });
 
-const baba = { email: 'Baba@b.com', password: 'password456', firstName: ' Mehmet ', lastName: 'Yılmaz', birthDate: '1988-07-01', interests: [2] };
+const baba = { email: 'Baba@b.com', firstName: ' Mehmet ', lastName: 'Yılmaz', birthDate: '1988-07-01', interests: [2] };
+const partnerCredentials = { email: baba.email, password: 'password456' };
+async function acceptInvitation(app, token) {
+  const accepted = await app.inject({
+    method: 'POST', url: '/api/account/invitation/accept', headers: apiHeaders,
+    payload: { token, password: partnerCredentials.password },
+  });
+  assert.equal(accepted.statusCode, 204, accepted.body);
+}
 
 test('parents can edit their own profile and their shared children', async (t) => {
   const db = fakeDb();
-  const app = buildApp({ db, jwtSecret: 'test-secret', now: () => new Date('2026-12-19T12:00:00Z') });
+  const { messages, sendAccountMail } = captureAccountMail();
+  const app = buildApp({ db, jwtSecret: 'test-secret', sendAccountMail, now: () => new Date('2026-12-19T12:00:00Z') });
   t.after(() => app.close());
   const request = (method, url, payload, cookie) => app.inject({
     method, url, payload, headers: { ...apiHeaders, ...(cookie && { cookie }) },
@@ -317,7 +414,8 @@ test('parents can edit their own profile and their shared children', async (t) =
   const registered = await request('POST', '/api/register', { ...signup, partner: baba });
   assert.equal(registered.statusCode, 201);
   const owner = sessionCookie(registered);
-  const partner = sessionCookie(await request('POST', '/api/login', baba));
+  await acceptInvitation(app, messages[0].token);
+  const partner = sessionCookie(await request('POST', '/api/login', partnerCredentials));
   assert.equal((await request('POST', '/api/consent', consent, partner)).statusCode, 204);
   assert.equal((await request('GET', '/api/profile')).statusCode, 401);
   const profile = await request('GET', '/api/profile', undefined, partner);
@@ -363,7 +461,8 @@ test('parents can edit their own profile and their shared children', async (t) =
 
 test('a parent registered alone can add the other parent from the profile', async (t) => {
   const db = fakeDb();
-  const app = buildApp({ db, jwtSecret: 'test-secret', now: () => new Date('2026-12-19T12:00:00Z') });
+  const { messages, sendAccountMail } = captureAccountMail();
+  const app = buildApp({ db, jwtSecret: 'test-secret', sendAccountMail, now: () => new Date('2026-12-19T12:00:00Z') });
   t.after(() => app.close());
   const request = (method, url, payload, cookie) => app.inject({
     method, url, payload, headers: { ...apiHeaders, ...(cookie && { cookie }) },
@@ -380,12 +479,14 @@ test('a parent registered alone can add the other parent from the profile', asyn
 
   const added = await add();
   assert.equal(added.statusCode, 201);
-  const partner = { email: 'baba@b.com', firstName: 'Mehmet', lastName: 'Yılmaz', role: 'baba' };
+  const partner = { email: 'baba@b.com', firstName: 'Mehmet', lastName: 'Yılmaz', role: 'baba', invitationPending: true };
   assert.deepEqual(added.json(), partner);
   assert.deepEqual((await request('GET', '/api/profile', undefined, owner)).json().partner, partner);
   assert.equal((await add({ email: 'third@b.com' })).statusCode, 409);
 
-  const login = await request('POST', '/api/login', baba);
+  await acceptInvitation(app, messages[0].token);
+  assert.equal((await request('GET', '/api/profile', undefined, owner)).json().partner.invitationPending, false);
+  const login = await request('POST', '/api/login', partnerCredentials);
   assert.equal(login.statusCode, 200);
   assert.deepEqual(login.json(), { email: 'baba@b.com', consentRequired: true });
   assert.equal((await request('GET', '/api/profile', undefined, sessionCookie(login))).statusCode, 403);
@@ -414,21 +515,22 @@ test('profile patches preserve missing fields on legacy accounts and children', 
   assert.equal(db.tables.children[0].gender, null);
 });
 
-test('family account: partner logs in and shares the owner family', async () => {
+test('family account: partner logs in and shares the owner family', async (t) => {
   const db = fakeDb();
-  const app = buildApp({ db, jwtSecret: 'test-secret' });
+  const { messages, sendAccountMail } = captureAccountMail();
+  const app = buildApp({ db, jwtSecret: 'test-secret', sendAccountMail });
+  t.after(() => app.close());
   const register = registrationRequests(app);
   const post = (patch, email = 'a@b.com') => register({ ...signup, email, partner: { ...baba, ...patch } });
 
   assert.equal((await post({ email: 'A@B.com' })).statusCode, 400);
-  assert.equal((await post({ password: '123' })).statusCode, 400);
   assert.equal((await post({ firstName: ' ' })).statusCode, 400);
   assert.equal((await post({ birthDate: undefined })).statusCode, 400);
   assert.equal((await post({ interests: undefined })).statusCode, 400);
   const registered = await post(consent);
   assert.equal(registered.statusCode, 201);
   assert.deepEqual(db.tables.users[1], {
-    id: 2, email: 'baba@b.com', password_hash: db.tables.users[1].password_hash, first_name: 'Mehmet', last_name: 'Yılmaz',
+    id: 2, email: 'baba@b.com', password_hash: null, email_verified_at: null, first_name: 'Mehmet', last_name: 'Yılmaz',
     birth_date: '1988-07-01', role: 'baba', materials: [], family_id: 1, daily_minutes: null, consent_at: null, consent_version: null,
   });
   assert.deepEqual(db.tables.userInterests, [{ user_id: 1, interest_id: 1 }, { user_id: 2, interest_id: 2 }]);
@@ -438,7 +540,8 @@ test('family account: partner logs in and shares the owner family', async () => 
   assert.equal(taken.statusCode, 409);
   assert.equal(db.tables.users.length, 2);
 
-  const login = await app.inject({ method: 'POST', url: '/api/login', headers: apiHeaders, payload: { email: 'baba@b.com', password: 'password456' } });
+  await acceptInvitation(app, messages[0].token);
+  const login = await app.inject({ method: 'POST', url: '/api/login', headers: apiHeaders, payload: partnerCredentials });
   assert.equal(login.statusCode, 200);
   assert.deepEqual(login.json(), { email: 'baba@b.com', consentRequired: true });
   const owner = db.tables.users[0];
@@ -471,7 +574,7 @@ test('register rejects nonsense input', async () => {
   const register = registrationRequests(app);
   const post = (payload) => register({ ...signup, ...payload });
   const child = (patch) => ({ children: [{ ...signup.children[0], ...patch }] });
-  const partner = { email: 'baba@b.com', password: 'password456', firstName: 'Mehmet', lastName: 'Yılmaz', birthDate: '1988-07-01', interests: [] };
+  const partner = { ...baba, firstName: 'Mehmet', interests: [] };
 
   for (const firstName of ['123', '!!!', 'Ali3', '-Ali', '<script>'])
     assert.equal((await post({ firstName })).statusCode, 400, firstName);
@@ -543,7 +646,8 @@ test('the activity program preview route has been removed', async (t) => {
 
 test('registration and retakes persist completion and parent goals per child without assessment results', async (t) => {
   const db = fakeDb();
-  const app = buildApp({ db, jwtSecret: 'test-secret', now: () => new Date('2026-12-19T12:00:00Z') });
+  const { messages, sendAccountMail } = captureAccountMail();
+  const app = buildApp({ db, jwtSecret: 'test-secret', sendAccountMail, now: () => new Date('2026-12-19T12:00:00Z') });
   t.after(() => app.close());
   const register = (payload) => app.inject({ method: 'POST', url: '/api/register', headers: apiHeaders, payload });
   const selectedGoal = 'Kaba Motor Gelişimi';
@@ -591,8 +695,9 @@ test('registration and retakes persist completion and parent goals per child wit
   assert.deepEqual(firstAssessment.json(), { ...untested, assessmentCompleted: true });
   assert.deepEqual((await otherProfiles()).json()[0], firstAssessment.json());
   assert.equal((await retake(headers, Array(12).fill(false))).statusCode, 400);
+  await acceptInvitation(app, messages[0].token);
   const partner = await app.inject({
-    method: 'POST', url: '/api/login', headers: apiHeaders, payload: { email: baba.email, password: baba.password },
+    method: 'POST', url: '/api/login', headers: apiHeaders, payload: partnerCredentials,
   });
   assert.equal(partner.statusCode, 200);
   const partnerHeaders = sessionHeaders(partner);

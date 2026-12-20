@@ -2,7 +2,7 @@ import { withTransaction } from '../../db/transaction.js';
 import { badRequest, conflict, notFound } from '../../shared/errors.js';
 import { childTooCloseInAge, invalidChildAge, invalidParentAge } from '../../shared/family-rules.js';
 import { replaceInterests as replaceParentInterests } from '../auth/repository.js';
-import { createParent, hashPassword } from '../auth/service.js';
+import { createParent } from '../auth/service.js';
 import { replaceInterests as replaceChildInterests } from '../children/repository.js';
 import { detailMismatch } from '../children/schemas.js';
 import { childProfile } from '../children/service.js';
@@ -60,8 +60,6 @@ export async function saveParent(db, userId, changes, today) {
 // Adds the second parent to a family registered without one.
 export async function addPartner(db, userId, partner, today) {
   if (invalidParentAge(partner.birthDate, today)) throw badRequest('Parent age out of range');
-  // hash before taking a pool connection: bcrypt is slow
-  const passwordHash = await hashPassword(partner.password);
   return editProfile(db, userId, async (tx, familyId) => {
     if ((await profiles.listParentBirthDates(tx, familyId)).length > 1) throw conflict('Family already has two parents');
     const children = await profiles.listChildren(tx, familyId);
@@ -70,9 +68,10 @@ export async function addPartner(db, userId, partner, today) {
     }
     const { parent } = await getParent(tx, userId);
     const role = { anne: 'baba', baba: 'anne' }[parent.role] ?? null;
-    const id = await createParent(tx, partner, { passwordHash, role, materials: [], familyId });
+    const id = await createParent(tx, partner, { passwordHash: null, role, materials: [], familyId });
     if (!id) throw conflict('Email already registered');
-    return { email: partner.email.toLowerCase(), firstName: partner.firstName.trim(), lastName: partner.lastName.trim(), role };
+    return { id, email: partner.email.toLowerCase(), firstName: partner.firstName.trim(),
+      lastName: partner.lastName.trim(), role, invitationPending: true };
   });
 }
 

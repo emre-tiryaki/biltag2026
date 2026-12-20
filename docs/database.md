@@ -9,6 +9,7 @@ Backend veritabanına `pg` kütüphanesinin bağlantı havuzu (`pg.Pool`) ile, `
 ```mermaid
 erDiagram
     users ||--o{ auth_sessions : "oturumları"
+    users ||--o{ account_links : "hesap bağlantıları"
     users ||--o{ user_interests : "seçer"
     interests ||--o{ user_interests : ""
     users ||--o{ children : "ebeveynidir"
@@ -24,6 +25,7 @@ erDiagram
         SERIAL id PK "Otomatik artan birincil anahtar"
         TEXT email UK "Benzersiz, küçük harfe çevrilmiş e-posta"
         TEXT password_hash "bcrypt ile hashlenmiş parola"
+        TIMESTAMPTZ email_verified_at "E-posta doğrulama zamanı"
         TEXT first_name "Ad"
         TEXT last_name "Soyad"
         TEXT_ARRAY materials "Evde bulunan materyaller"
@@ -36,6 +38,13 @@ erDiagram
         UUID id PK "JWT oturum kimliği"
         INT user_id FK "Ebeveyn"
         TIMESTAMPTZ expires_at "Oturum bitişi"
+    }
+    account_links {
+        INT user_id PK,FK "Ebeveyn"
+        TEXT purpose PK "invite veya reset"
+        TEXT digest UK "Bağlantı belirtecinin SHA-256 özeti"
+        TIMESTAMPTZ issued_at "Üretim zamanı"
+        TIMESTAMPTZ expires_at "Geçerlilik sonu"
     }
     interests {
         SERIAL id PK
@@ -121,7 +130,8 @@ Profil güncellemeleri mevcut `users`, `children`, `user_interests` ve `child_in
 |---|---|---|---|
 | `id` | `SERIAL` | `PRIMARY KEY` | Kullanıcının benzersiz kimliği. |
 | `email` | `TEXT` | `UNIQUE`, `NOT NULL` | Kullanıcının e-posta adresi. Kayıt ve girişte küçük harfe çevrilir, bu yüzden büyük/küçük harf farkı aynı hesabı gösterir. En fazla 254 karakter (API doğrulaması). |
-| `password_hash` | `TEXT` | `NOT NULL` | Parolanın bcrypt hash'i (cost 10). Düz parola hiçbir zaman saklanmaz. Parola 8–72 karakter olmalıdır; bcrypt 72 byte sonrasını yok sayar. |
+| `password_hash` | `TEXT` | Hesap sahibi için zorunlu | Parolanın bcrypt hash'i (cost 10). Davet bekleyen yeni ikinci ebeveynde `NULL`. Yeni parola en az 8 karakter ve en fazla 72 bayt olabilir. |
+| `email_verified_at` | `TIMESTAMPTZ` | — | E-posta bağlantısıyla doğrulama zamanı. İkinci ebeveynin giriş yapması ve oturum kullanması için zorunlu. |
 | `first_name` | `TEXT` | — | Ad. API'de zorunlu, 1–50 karakter, baştaki/sondaki boşluk silinir. Harfle başlamalı; yalnızca harf (Türkçe dahil), boşluk, `'`, `.` ve `-` içerebilir (rakam, emoji, `<` gibi karakterler `400`). Kolon, bu alan eklenmeden önce açılmış hesaplar için `NULL` olabilir. |
 | `last_name` | `TEXT` | — | Soyad. `first_name` ile aynı kurallar. |
 | `materials` | `TEXT[]` | `NOT NULL`, varsayılan `'{}'` | Evde bulunan materyaller (ör. `Oyun hamuru`, `Yapboz`). Seçenekler `materials` tablosundan gelir; burada adları saklanır. En fazla 30 öğe, her biri en fazla 50 karakter. Boş olabilir. |
@@ -140,6 +150,10 @@ Profil güncellemeleri mevcut `users`, `children`, `user_interests` ve `child_in
 ### `auth_sessions`
 
 `009_auth_sessions.sql` migration'ı her oturum için JWT'deki `jti` değerine karşılık gelen bir UUID, `users(id)` referansı ve 24 saatlik bitiş zamanı saklar. Oturum açma sırasında süresi dolan kayıtlar temizlenir. Çıkış ve kullanıcı silme işlemleri ilgili oturum kayıtlarını kaldırır. PostgreSQL, kullanıcı silindiğinde `ON DELETE CASCADE` uygular.
+
+### `account_links`
+
+`014_account_links.sql` davet ve şifre sıfırlama bağlantıları için hesap ve işlem türü başına bir kayıt tutar. Posta bağlantısındaki rastgele belirtecin yalnızca SHA-256 özeti kaydedilir. Şifre güncellemesi, bağlantının kullanımı ve oturumların kaldırılması aynı transaction içinde gerçekleşir. İkinci ebeveynin doğrulama durumu mevcut aile üyeliği üzerinde tutulur, böylece çocuk ve profil ilişkileri korunur.
 
 ### `interests`
 
