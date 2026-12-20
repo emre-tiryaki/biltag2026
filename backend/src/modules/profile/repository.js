@@ -33,6 +33,7 @@ export async function lockFamily(q, userId) {
 export async function listChildren(q, familyId) {
   const { rows } = await q.query(
     `SELECT c.id, c.name, c.gender, c.birth_date::text AS "birthDate", c.school, c.disability,
+            c.disability_detail AS "disabilityDetail",
             ARRAY(SELECT interest_id FROM child_interests WHERE child_id = c.id ORDER BY interest_id) AS interests
      FROM children AS c WHERE c.user_id = $1 ORDER BY c.id`,
     [familyId],
@@ -55,13 +56,13 @@ export async function updateParent(q, userId, { firstName, lastName, birthDate, 
   );
 }
 
-export async function updateChild(q, familyId, childId, { name, gender, birthDate, school, disability }) {
+export async function updateChild(q, familyId, childId, { name, gender, birthDate, school, disability, disabilityDetail }) {
   const { rows: [child] } = await q.query(
-    `UPDATE children SET name = $1, gender = $2, birth_date = $3, school = $4, disability = $5
-     WHERE id = $6 AND user_id = $7
+    `UPDATE children SET name = $1, gender = $2, birth_date = $3, school = $4, disability = $5, disability_detail = $6
+     WHERE id = $7 AND user_id = $8
      RETURNING id, name, birth_date::text AS "birthDate", development_goals AS "developmentGoals",
                assessment_completed AS "assessmentCompleted"`,
-    [name, gender, birthDate, school, disability, childId, familyId],
+    [name, gender, birthDate, school, disability, disabilityDetail, childId, familyId],
   );
   return child;
 }

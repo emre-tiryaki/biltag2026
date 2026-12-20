@@ -4,6 +4,7 @@ import { childTooCloseInAge, invalidChildAge, invalidParentAge } from '../../sha
 import { replaceInterests as replaceParentInterests } from '../auth/repository.js';
 import { createParent, hashPassword } from '../auth/service.js';
 import { replaceInterests as replaceChildInterests } from '../children/repository.js';
+import { detailMismatch } from '../children/schemas.js';
 import { childProfile } from '../children/service.js';
 import * as profiles from './repository.js';
 
@@ -81,6 +82,9 @@ export async function saveChild(db, userId, childId, changes, today) {
     if (!child) throw notFound('Child not found');
     const updated = { ...child, ...changes };
     if (changes.name !== undefined) updated.name = changes.name.trim();
+    // a detail belongs to one disability: changing the disability alone drops it
+    if (changes.disabilityDetail === undefined && updated.disability !== child.disability) updated.disabilityDetail = null;
+    if (detailMismatch(updated.disability, updated.disabilityDetail)) throw badRequest('Disability detail does not match disability');
 
     if (updated.birthDate !== child.birthDate) {
       if (invalidChildAge(updated.birthDate, today)) throw badRequest('Child age out of range');

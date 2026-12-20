@@ -7,7 +7,7 @@ import pg from 'pg';
 import { buildApp } from '../src/app.js';
 import { migrate } from '../src/db/migrate.js';
 import { DEVELOPMENT_GOALS } from '../src/modules/development/domain.js';
-import { DISABILITIES } from '../src/modules/children/schemas.js';
+import { DISABILITIES, DISABILITY_DETAILS } from '../src/modules/children/schemas.js';
 
 const url = process.env.TEST_DATABASE_URL;
 const skip = !url && 'TEST_DATABASE_URL not set';
@@ -65,6 +65,7 @@ before(async () => {
   await migrate(pool, { info() {} });
   seed = (await pool.query(`SELECT a.*, coalesce(array_agg(ad.disability) FILTER (WHERE ad.disability IS NOT NULL), '{}') AS disabilities
     FROM activities a LEFT JOIN activity_disabilities ad ON ad.activity_id = a.id GROUP BY a.id`)).rows;
+  seed.details = (await pool.query('SELECT * FROM activity_disability_details')).rows;
   seed.materialNames = (await pool.query('SELECT name FROM materials')).rows.map((r) => r.name);
   seed.interestNames = (await pool.query('SELECT name FROM interests')).rows.map((r) => r.name);
   await loadFixtures(pool);
@@ -100,14 +101,16 @@ async function family(children) {
   const parent = { password: 'password123', lastName: 'Yılmaz', birthDate: '1990-03-15', interests: [] };
   const owner = { ...parent, email: `anne${families}@example.com`, firstName: 'Ayşe' };
   const partner = { ...parent, email: `baba${families}@example.com`, firstName: 'Mehmet' };
+  // own client address per family: register and login allow 5 requests a minute per client
+  const remoteAddress = `10.0.${Math.floor(families / 250)}.${families % 250}`;
   const res = await app.inject({
-    method: 'POST', url: '/api/register', headers: apiHeaders, payload: {
+    method: 'POST', url: '/api/register', headers: apiHeaders, remoteAddress, payload: {
       ...owner, role: 'anne', materials: ['Oyun hamuru'], dailyMinutes: 30, partner,
       children: children.map((c) => ({ ...c, interests: c.interests.map(() => music) })),
     },
   });
   assert.equal(res.statusCode, 201, res.body);
-  const login = await app.inject({ method: 'POST', url: '/api/login', headers: apiHeaders, payload: { email: partner.email, password: parent.password } });
+  const login = await app.inject({ method: 'POST', url: '/api/login', headers: apiHeaders, remoteAddress, payload: { email: partner.email, password: parent.password } });
   const ids = (await app.inject({ url: '/api/children', headers: sessionHeaders(res) })).json().map((c) => c.id);
   return {
     owner: sessionHeaders(res),
@@ -187,6 +190,20 @@ test('seed has a material-free activity in every domain for every disability', {
     for (const disability of [null, ...DISABILITIES]) {
       assert.ok(seed.some((a) => a.domain === domain && a.materials.length === 0
         && (disability === null || a.disabilities.includes(disability))), `${domain} / ${disability}`);
+    }
+  }
+});
+
+test('seed detail rows name real details, and every detail keeps a material-free activity per domain', { skip }, () => {
+  assert.ok(seed.details.length >= 60, 'every row matched an activity title');
+  for (const row of seed.details) assert.ok(DISABILITY_DETAILS[row.disability]?.includes(row.detail), `${row.disability} / ${row.detail}`);
+  for (const [disability, details] of Object.entries(DISABILITY_DETAILS)) {
+    for (const detail of details) {
+      const rule = (a) => seed.details.find((d) => d.activity_id === a.id && d.disability === disability && d.detail === detail);
+      for (const domain of DEVELOPMENT_GOALS) {
+        assert.ok(seed.some((a) => a.domain === domain && a.materials.length === 0
+          && (rule(a)?.suitable ?? a.disabilities.includes(disability))), `${domain} / ${detail}`);
+      }
     }
   }
 });
@@ -359,6 +376,40 @@ test('disability: only explicitly suitable activities, with the adaptation note'
   const res = await open(owner, id, '2026-12-19');
   assert.equal(res.json().activity.title, 'kaba-isitme');
   assert.equal(res.json().activity.adaptationNote, 'Hareketi göstererek anlatın.');
+});
+
+test('disability detail: its rows add or remove activities and replace the note', { skip }, async (t) => {
+  setToday('2026-12-19');
+  const ids = Object.fromEntries((await pool.query('SELECT id, title FROM activities')).rows.map((r) => [r.title, r.id]));
+  await pool.query(
+    `INSERT INTO activity_disability_details VALUES
+       ($1, 'İşitme', 'İleri düzey', TRUE, 'İşaretle anlatın.'),
+       ($2, 'İşitme', 'İleri düzey', FALSE, NULL),
+       ($3, 'İşitme', 'İleri düzey', TRUE, NULL)`,
+    [ids['dil-sessiz'], ids['kaba-isitme'], ids['kaba-genel']],
+  );
+  t.after(() => pool.query('DELETE FROM activity_disability_details'));
+  geminiReply = async () => 'geçersiz';
+  const { owner, ids: [deep, mild] } = await family([
+    child({ name: 'Ela', disability: 'İşitme', disabilityDetail: 'İleri düzey' }),
+    child({ name: 'Ada', disability: 'İşitme', disabilityDetail: 'Hafif ya da orta düzey' }),
+  ]);
+
+  const plan = (await getPlan(owner, deep)).json();
+  assert.deepEqual(new Set(plan.days.map((d) => d.domain)), new Set([LANG, GROSS]), 'dil-sessiz added');
+  // a day opens only on its date
+  const openOn = (id, date) => { setToday(date); return open(owner, id, date).then((res) => res.json().activity); };
+  const dayOf = (domain) => plan.days.find((d) => d.domain === domain).date;
+  const lang = await openOn(deep, dayOf(LANG));
+  assert.deepEqual([lang.title, lang.adaptationNote], ['dil-sessiz', 'İşaretle anlatın.']);
+  const gross = await openOn(deep, dayOf(GROSS));
+  assert.deepEqual([gross.title, gross.adaptationNote], ['kaba-genel', null], 'kaba-isitme removed');
+
+  // another detail keeps the disability's rule
+  setToday('2026-12-19');
+  const other = (await getPlan(owner, mild)).json();
+  assert.deepEqual(new Set(other.days.map((d) => d.domain)), new Set([GROSS]));
+  assert.equal((await openOn(mild, other.days[0].date)).adaptationNote, 'Hareketi göstererek anlatın.');
 });
 
 // unreachable with the real catalog (see the material-free coverage test); the fixtures lack it

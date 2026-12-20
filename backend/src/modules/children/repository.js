@@ -11,9 +11,10 @@ const toChild = (row) => ({
 // Returns the new child's id.
 export async function insert(q, userId, child) {
   const { rows } = await q.query(
-    `INSERT INTO children (user_id, name, gender, birth_date, school, disability, development_goals, assessment_completed)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id`,
-    [userId, child.name, child.gender, child.birthDate, child.school, child.disability, child.developmentGoals, child.assessmentCompleted],
+    `INSERT INTO children (user_id, name, gender, birth_date, school, disability, disability_detail, development_goals, assessment_completed)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id`,
+    [userId, child.name, child.gender, child.birthDate, child.school, child.disability, child.disabilityDetail,
+      child.developmentGoals, child.assessmentCompleted],
   );
   return rows[0].id;
 }

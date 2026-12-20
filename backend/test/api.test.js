@@ -16,7 +16,7 @@ const signup = {
   dailyMinutes: 25,
   children: [
     { name: ' Can ', gender: 'erkek', birthDate: '2020-05-01', school: 'anaokulu', disability: null, interests: [1, 2] },
-    { name: 'Ela', gender: 'kiz', birthDate: '2017-09-10', school: null, disability: 'İşitme', interests: [] },
+    { name: 'Ela', gender: 'kiz', birthDate: '2017-09-10', school: null, disability: 'İşitme', disabilityDetail: 'İleri düzey', interests: [] },
   ],
 };
 
@@ -143,6 +143,8 @@ test('register, login, me', async () => {
   assert.equal(db.tables.users[0].daily_minutes, 25);
   assert.equal(db.tables.children.length, 2);
   assert.equal(db.tables.children[1].disability, 'İşitme');
+  assert.equal(db.tables.children[1].disability_detail, 'İleri düzey');
+  assert.equal(db.tables.children[0].disability_detail, null);
   assert.equal(db.tables.children[0].name, 'Can');
   assert.equal(db.tables.children[1].gender, 'kiz');
   assert.equal(db.tables.childInterests.length, 2);
@@ -234,6 +236,10 @@ test('register rejects bad onboarding data and rolls back', async () => {
   assert.equal((await post({ ...signup, children: [{ ...signup.children[0], school: 'lise' }] })).statusCode, 400);
   assert.equal((await post({ ...signup, children: [{ ...signup.children[0], birthDate: '2020-02-30' }] })).statusCode, 400);
   assert.equal((await post({ ...signup, children: [{ ...signup.children[0], disability: 'serbest metin' }] })).statusCode, 400);
+  assert.equal((await post({ ...signup, children: [{ ...signup.children[1], disabilityDetail: 'serbest metin' }] })).statusCode, 400);
+  // a detail of another disability, or with no disability
+  assert.equal((await post({ ...signup, children: [{ ...signup.children[1], disabilityDetail: 'Hiç görmüyor' }] })).statusCode, 400);
+  assert.equal((await post({ ...signup, children: [{ ...signup.children[0], disabilityDetail: 'İleri düzey' }] })).statusCode, 400);
   assert.equal((await post({ ...signup, children: [] })).statusCode, 400);
   assert.equal((await post({ ...signup, children: [{ ...signup.children[0], name: ' ' }] })).statusCode, 400);
   assert.equal((await post({ ...signup, children: [{ ...signup.children[0], gender: 'x' }] })).statusCode, 400);
@@ -246,6 +252,28 @@ test('register rejects bad onboarding data and rolls back', async () => {
   assert.equal(db.tables.users.length, 0);
   assert.equal(db.tables.children.length, 0);
   assert.equal(db.tables.childInterests.length, 0);
+});
+
+test('disability detail is edited with its disability', async (t) => {
+  const db = fakeDb();
+  const app = buildApp({ db, jwtSecret: 'test-secret', now: () => new Date('2026-12-19T12:00:00Z') });
+  t.after(() => app.close());
+  const cookie = sessionCookie(await app.inject({ method: 'POST', url: '/api/register', headers: apiHeaders, payload: signup }));
+  const patch = (payload) => app.inject({ method: 'PATCH', url: '/api/profile/children/2', payload, headers: { ...apiHeaders, cookie } });
+  const stored = () => db.tables.children[1];
+
+  assert.equal((await patch({ disabilityDetail: 'Hafif ya da orta düzey' })).statusCode, 200);
+  assert.equal(stored().disability_detail, 'Hafif ya da orta düzey');
+  assert.equal((await patch({ disabilityDetail: 'Az görüyor' })).statusCode, 400);
+  assert.equal(stored().disability_detail, 'Hafif ya da orta düzey');
+  // the old detail does not fit the new disability
+  assert.equal((await patch({ disability: 'Görme' })).statusCode, 200);
+  assert.deepEqual([stored().disability, stored().disability_detail], ['Görme', null]);
+  assert.equal((await patch({ disability: 'Öğrenme güçlüğü', disabilityDetail: 'Okuma (disleksi)' })).statusCode, 200);
+  assert.equal(stored().disability_detail, 'Okuma (disleksi)');
+  assert.equal((await patch({ disability: 'Down sendromu', disabilityDetail: 'Okuma (disleksi)' })).statusCode, 400);
+  assert.equal((await patch({ disabilityDetail: null })).statusCode, 200);
+  assert.equal(stored().disability_detail, null);
 });
 
 const baba = { email: 'Baba@b.com', password: 'password456', firstName: ' Mehmet ', lastName: 'Yılmaz', birthDate: '1988-07-01', interests: [2] };
@@ -269,7 +297,7 @@ test('parents can edit their own profile and their shared children', async (t) =
     email: 'baba@b.com', firstName: 'Mehmet', lastName: 'Yılmaz',
     birthDate: '1988-07-01', role: 'baba', interests: [2],
   });
-  assert.deepEqual(profile.json().children[0], { id: 1, ...signup.children[0], name: 'Can' });
+  assert.deepEqual(profile.json().children[0], { id: 1, ...signup.children[0], name: 'Can', disabilityDetail: null });
 
   const updatedParent = await request('PATCH', '/api/profile', { firstName: ' Murat ', interests: [] }, partner);
   assert.equal(updatedParent.statusCode, 200);
