@@ -137,7 +137,7 @@ Profil güncellemeleri mevcut `users`, `children`, `user_interests` ve `child_in
 | `first_name` | `TEXT` | — | Ad. API'de zorunlu, 1–50 karakter, baştaki/sondaki boşluk silinir. Harfle başlamalı; yalnızca harf (Türkçe dahil), boşluk, `'`, `.` ve `-` içerebilir (rakam, emoji, `<` gibi karakterler `400`). Kolon, bu alan eklenmeden önce açılmış hesaplar için `NULL` olabilir. |
 | `last_name` | `TEXT` | — | Soyad. `first_name` ile aynı kurallar. |
 | `materials` | `TEXT[]` | `NOT NULL`, varsayılan `'{}'` | Evde bulunan materyaller (ör. `Oyun hamuru`, `Yapboz`). Seçenekler `materials` tablosundan gelir; burada adları saklanır. En fazla 30 öğe, her biri en fazla 50 karakter. Boş olabilir. |
-| `daily_minutes` | `SMALLINT` | `CHECK (daily_minutes BETWEEN 0 AND 1440)` | Tüm çocuklara günde ayrılabilecek toplam dakika. Hesabı açan ebeveynin satırına yazılır. Eski hesaplarda ve ikinci ebeveynin satırında `NULL` kalır. |
+| `daily_minutes` | `SMALLINT` | `CHECK (daily_minutes BETWEEN 0 AND 1440)` | Eski kayıt istemcilerinin gönderdiği günlük toplam süre. Alan gönderilmezse veya satır ikinci ebeveyne aitse `NULL` kalır. |
 | `consent_at`, `consent_version` | `TIMESTAMPTZ`, `TEXT` | Birlikte `NULL` veya birlikte dolu | Açık rıza ve kullanım koşulları onayının sunucu zamanı ve metin sürümü. Ana ebeveyn için kayıtta, ikinci ebeveyn için kendi oturumundan onay verdiğinde yazılır. Geçmiş hesaplara onay atanmaz. |
 | `birth_date` | `DATE` | — | Ebeveynin doğum tarihi (`YYYY-MM-DD`). API'de zorunlu. Ebeveyn 18–100 yaş arasında olmalıdır. Bu alan eklenmeden önce açılmış hesaplar için `NULL` olabilir. |
 | `role` | `TEXT` | `CHECK (role IN ('anne', 'baba'))` | Ebeveynin anne mi baba mı olduğu; cinsiyeti de bundan çıkar. API'de zorunlu. Aile hesabında ikinci ebeveyne otomatik olarak diğer rol verilir. Bu alan eklenmeden önce açılmış hesaplar için `NULL` olabilir. |
@@ -303,7 +303,6 @@ Birincil anahtar `(child_id, interest_id)`.
   "birthDate": "1990-03-15",
   "interests": [1, 4],
   "materials": ["Oyun hamuru", "Yapboz"],
-  "dailyMinutes": 30,
   "consent": true,
   "termsAccepted": true,
   "consentVersion": "dev-1",
@@ -319,7 +318,7 @@ Birincil anahtar `(child_id, interest_id)`.
 
 `partner` isteğe bağlıdır (aile hesabı). Gelirse aynı transaction içinde `family_id` hesabı açan kullanıcı olan ikinci bir `users` satırı ve onun `user_interests` satırları eklenir. Ad, soyad, doğum tarihi ve ilgi alanları ana kullanıcıyla aynı kurallarla zorunludur; rol otomatik olarak diğer roldür. E-postası ana e-postayla aynıysa `400`, zaten kayıtlıysa `409` döner ve hiçbir satır kalmaz.
 
-`dailyMinutes` kayıt isteğinin kökünde zorunludur. Tüm çocuklar için toplam süreyi belirtir ve 0 ile 1440 arasında bir tam sayı olmalıdır.
+Kayıt ekranı günlük süre sormaz. API, eski istemcilerle uyumluluk için isteğe bağlı `dailyMinutes` alanını kabul eder. Gönderilirse 0 ile 1440 arasında bir tam sayı olmalıdır.
 
 Kayıt için `consent` ve `termsAccepted` değerleri `true` olmalıdır. `consentVersion`, `GET /api/consent` yanıtındaki sürümle eşleşmelidir. İkinci ebeveyn aynı alanları kendi oturumundan `POST /api/consent` isteğiyle gönderir.
 

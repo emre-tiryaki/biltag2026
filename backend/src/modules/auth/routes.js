@@ -23,7 +23,8 @@ export default async function authRoutes(app) {
     config: authLimit,
     async preValidation(req) {
       // Check the submitted type before schema validation can coerce values such as null to 0.
-      if (typeof req.body?.dailyMinutes !== 'number') {
+      const dailyMinutes = req.body?.dailyMinutes;
+      if (dailyMinutes !== undefined && typeof dailyMinutes !== 'number') {
         throw badRequest('Family daily minutes must be a number');
       }
       await checkConsent(req);

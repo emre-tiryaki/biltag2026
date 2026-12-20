@@ -3,7 +3,6 @@ import { apiRequest } from './api';
 import ConsentFields, { documentsChanged, useConsent } from './Consent';
 import Calendar, { today } from './quiz/Calendar';
 import Choice from './quiz/Choice';
-import DurationWheel from './quiz/DurationWheel';
 import QuizShell from './quiz/QuizShell';
 import { useQuiz, type QuizStep } from './quiz/useQuiz';
 import { badName, childDateError, MAX_PARENT_AGE, okName, parentDateError } from './validation';
@@ -15,8 +14,6 @@ type Interest = { id: number; name: string; icon: string };
 type Child = { name: string; gender?: 'kiz' | 'erkek'; birthDate: string; school?: 'anaokulu' | 'ilkokul' | null; disability?: string | null; disabilityDetail?: string | null; interests: number[]; assessment?: AssessmentDraft };
 
 const MAX_CHILDREN = 10;
-const HOURS_PER_DAY = 24;
-const MINUTES_PER_HOUR = 60;
 const errorText: Record<number, string> = {
   400: 'Bilgilerden biri eksik ya da hatalı. Geri dönüp kontrol eder misin?',
   409: 'Bu e-posta (ya da eşinin e-postası) zaten kayıtlı. Başka bir adres dener misin?',
@@ -36,8 +33,6 @@ export default function Register({ onSignedIn, onClose }: { onSignedIn: (email: 
   const [interests, setInterests] = useState<number[]>([]);
   const [childCount, setChildCount] = useState('');
   const [children, setChildren] = useState<Child[]>([]);
-  const [timeHours, setTimeHours] = useState('');
-  const [timeMinutes, setTimeMinutes] = useState('');
   const [materials, setMaterials] = useState<string[]>([]);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -66,11 +61,6 @@ export default function Register({ onSignedIn, onClose }: { onSignedIn: (email: 
       setChildren((cs) => Array.from({ length: n }, (_, i) => cs[i] ?? { name: '', birthDate: '', interests: [] }));
   }
   const countValid = children.length > 0 && Number(childCount) === children.length;
-  const fullDay = timeHours === String(HOURS_PER_DAY);
-  const selectedMinutes = fullDay ? '0' : timeMinutes;
-  const dailyMinutes = timeHours !== '' && selectedMinutes !== ''
-    ? Number(timeHours) * MINUTES_PER_HOUR + Number(selectedMinutes)
-    : undefined;
   const setChild = (i: number, patch: Partial<Child>) =>
     setChildren((cs) => cs.map((c, j) => (j === i ? { ...c, ...patch } : c)));
 
@@ -189,19 +179,6 @@ export default function Register({ onSignedIn, onClose }: { onSignedIn: (email: 
             onChange={(e) => pickChildCount(e.target.value)} />
           {childCount && !countValid && <span className="duo-error">1 ile {MAX_CHILDREN} arasında bir sayı yazar mısın?</span>}
         </>
-      ),
-    },
-    {
-      title: children.length === 1
-        ? 'Çocuğunuza günde toplam ne kadar vakit ayırabilirsiniz?'
-        : `Çocuklara günde toplam ne kadar vakit ${family ? 'ayırabilirsiniz' : 'ayırabilirsin'}?`,
-      valid: dailyMinutes !== undefined,
-      body: (
-        <div className="ma-duration">
-          <DurationWheel label="Saat" max={HOURS_PER_DAY} value={timeHours} onChange={setTimeHours} autoFocus />
-          <DurationWheel label="Dakika" max={MINUTES_PER_HOUR - 1} value={selectedMinutes}
-            onChange={setTimeMinutes} disabled={fullDay} />
-        </div>
       ),
     },
     ...children.flatMap((c, i): QuizStep[] => {
@@ -358,7 +335,7 @@ export default function Register({ onSignedIn, onClose }: { onSignedIn: (email: 
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        email, password, firstName, lastName, role, birthDate, interests, materials, dailyMinutes,
+        email, password, firstName, lastName, role, birthDate, interests, materials,
         ...consent.payload,
         ...(family && { partner: { email: partner.email, firstName: partner.firstName,
           lastName: partner.lastName, birthDate: partner.birthDate, interests: partner.interests } }),
