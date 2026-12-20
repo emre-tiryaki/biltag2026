@@ -387,6 +387,21 @@ body {
 
 /* ---------- MinikAdım: dashboard ---------- */
 .ma-child-profile { margin-bottom: 24px; text-align: left; }
+/* home: wider column so child cards sit side by side; row scrolls horizontally when it overflows */
+.ma-main--wide { max-width: 1024px; }
+.ma-main--wide > .duo-btn--block { align-self: center; max-width: 480px; }
+.ma-child-row {
+  display: flex; gap: 16px; align-items: stretch; margin: 8px 0 24px; padding: 4px 4px 16px;
+  justify-content: flex-start; justify-content: safe center;
+  overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x mandatory;
+  scroll-padding-inline: 4px;
+}
+.ma-child-row:focus-visible { outline: 2px solid var(--duo-blue); outline-offset: 2px; border-radius: var(--duo-radius); }
+.ma-child-row > .ma-child-profile {
+  flex: 0 0 min(340px, 85%); margin-bottom: 0; scroll-snap-align: start;
+  display: flex; flex-direction: column;
+}
+.ma-child-profile__actions { display: grid; gap: 12px; margin-top: auto; }
 .ma-child-profile__head { display: flex; align-items: center; gap: 16px; margin-bottom: 8px; }
 .ma-child-profile__avatar {
   display: grid; place-items: center; width: 64px; height: 64px; flex: none; font-size: 36px;

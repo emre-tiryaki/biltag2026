@@ -79,7 +79,7 @@ export default function Dashboard({ request, email, onLogout, logoutPending, log
           </button>
         </>
       } />
-      <main className="ma-main">
+      <main className="ma-main ma-main--wide">
         <img className="ma-hero" src="/logo.svg" alt="" />
         <h1 className="duo-title">Hoş geldin!</h1>
         <p className="duo-muted">{email} olarak giriş yaptın. Bugün yeni bir minik adım atalım mı?</p>
@@ -93,7 +93,9 @@ export default function Dashboard({ request, email, onLogout, logoutPending, log
             }}>Tekrar dene</button>
           </>
         )}
-        {children?.map((child) => (
+        {children && children.length > 0 && (
+        <div className="ma-child-row" role="region" aria-label="Çocuk profilleri" tabIndex={0}>
+        {children.map((child) => (
           <section className="duo-card ma-child-profile" key={child.id}>
             <div className="ma-child-profile__head">
               <span className="ma-child-profile__avatar" aria-hidden="true">🧒</span>
@@ -137,6 +139,7 @@ export default function Dashboard({ request, email, onLogout, logoutPending, log
                 )}
               </>
             )}
+            <div className="ma-child-profile__actions">
             {child.assessmentCompleted && (
               <button className="duo-btn duo-btn--primary duo-btn--block" onClick={() => setPlanChild(child)}>
                 Haftalık plan
@@ -146,8 +149,11 @@ export default function Dashboard({ request, email, onLogout, logoutPending, log
               onClick={() => setActiveChild(child)}>
               {child.assessmentCompleted ? 'Testi yeniden çöz' : 'Gelişim testini çöz'}
             </button>
+            </div>
           </section>
         ))}
+        </div>
+        )}
         {logoutError && <p className="duo-error" role="alert">{logoutError}</p>}
         <button className="duo-btn duo-btn--ghost duo-btn--block" onClick={onLogout} disabled={logoutPending}>Çıkış yap</button>
       </main>
