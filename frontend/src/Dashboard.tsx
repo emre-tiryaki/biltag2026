@@ -6,6 +6,7 @@ import QuizShell from './quiz/QuizShell';
 import { useQuiz } from './quiz/useQuiz';
 import WeeklyPlan from './WeeklyPlan';
 import Profile, { type ChildSummary } from './Profile';
+import Resources from './worksheets/Resources';
 
 const childName = (child: ChildSummary) => child.name ?? 'Çocuğunuz';
 const iconOf = (domain: string) => DEVELOPMENT_GOALS.find((goal) => goal.name === domain)?.icon ?? '⭐';
@@ -19,6 +20,7 @@ export default function Dashboard({ request, email, onLogout, logoutPending, log
   const [activeChild, setActiveChild] = useState<ChildSummary>();
   const [planChild, setPlanChild] = useState<ChildSummary>();
   const [profileOpen, setProfileOpen] = useState(false);
+  const [resourcesOpen, setResourcesOpen] = useState(false);
   const [loadError, setLoadError] = useState(false);
   const [attempt, setAttempt] = useState(0);
 
@@ -47,6 +49,8 @@ export default function Dashboard({ request, email, onLogout, logoutPending, log
     }} />
   );
 
+  if (resourcesOpen) return <Resources request={request} children={children ?? []} onClose={() => setResourcesOpen(false)} />;
+
   if (planChild) return (
     <WeeklyPlan request={request} childId={planChild.id} name={childName(planChild)} onClose={() => {
       setPlanChild(undefined);
@@ -64,10 +68,16 @@ export default function Dashboard({ request, email, onLogout, logoutPending, log
   return (
     <>
       <AppHeader action={
-        <button type="button" className="duo-btn duo-btn--ghost ma-header__action ma-profile-nav" onClick={() => setProfileOpen(true)}>
-          <span aria-hidden="true">👤</span>
-          Profil
-        </button>
+        <>
+          <button type="button" className="duo-btn duo-btn--ghost ma-header__action ma-profile-nav" onClick={() => setResourcesOpen(true)}>
+            <span aria-hidden="true">🖨️</span>
+            Kaynaklar
+          </button>
+          <button type="button" className="duo-btn duo-btn--ghost ma-header__action ma-profile-nav" onClick={() => setProfileOpen(true)}>
+            <span aria-hidden="true">👤</span>
+            Profil
+          </button>
+        </>
       } />
       <main className="ma-main">
         <img className="ma-hero" src="/logo.svg" alt="" />

@@ -18,12 +18,16 @@ const SUITABLE = `
   WHERE a.materials <@ u.materials
     AND coalesce(dd.suitable, c.disability IS NULL OR ad.activity_id IS NOT NULL)`;
 
+// The family can get this activity's worksheet: it is printable and there is a printer at home.
+const WORKSHEET = "(a.printable AND 'Yazıcı' = ANY(u.materials))";
+
 // Years child aged $2 is outside the activity's range; 0 when the age fits.
 const AGE_GAP = 'greatest(a.min_age - $2::int, $2::int - a.max_age, 0)';
 
 const DAY_COLUMNS = `
-  d.plan_id, d.date::text AS date, d.domain, d.difficulty, d.reason, d.feedback,
+  d.plan_id, p.start_date::text AS start_date, d.date::text AS date, d.domain, d.difficulty, d.reason, d.feedback,
   a.id AS activity_id, a.title, a.instructions, a.steps, a.materials, a.difficulty AS activity_difficulty,
+  ${WORKSHEET} AS worksheet,
   coalesce(dd.adaptation_note, ad.adaptation_note) AS adaptation_note,
   (SELECT coalesce(json_agg(json_build_object('id', x.activity_id, 'title', xa.title, 'feedback', x.feedback) ORDER BY x.id), '[]')
    FROM plan_day_activities x JOIN activities xa ON xa.id = x.activity_id
@@ -31,6 +35,7 @@ const DAY_COLUMNS = `
   FROM plan_days d
   JOIN weekly_plans p ON p.id = d.plan_id
   JOIN children c ON c.id = p.child_id
+  JOIN users u ON u.id = c.user_id
   LEFT JOIN activities a ON a.id = d.activity_id
   ${DISABILITY_JOINS}`;
 
@@ -48,6 +53,8 @@ const toDay = (row) => ({
     materials: row.materials,
     difficulty: row.activity_difficulty,
     adaptationNote: row.adaptation_note,
+    // a printable activity and a family printer: the parent is offered a generated worksheet
+    worksheet: row.worksheet,
   },
   // activities finished before the current one that day
   earlier: row.earlier,
@@ -58,14 +65,25 @@ export async function suitableDomains(q, childId) {
   return rows.map((row) => row.domain);
 }
 
-// Best suitable activity for the day, other than `exclude`: nearest the child's age, then not done
-// by this child before, then picked for the child's disability detail, then nearest difficulty,
-// then most shared interests. Returns its id, or
-// undefined when none is suitable.
-export async function pickActivity(q, { childId, age, domain, difficulty, exclude = [] }) {
+// Domains with a suitable worksheet activity for a child aged $2; empty without a printer.
+export async function worksheetDomains(q, childId, age) {
   const { rows } = await q.query(
-    `SELECT a.id ${SUITABLE} AND a.domain = $3 AND a.id <> ALL($5::int[])
+    `SELECT DISTINCT a.domain ${SUITABLE} AND ${WORKSHEET} AND $2::int BETWEEN a.min_age AND a.max_age`,
+    [childId, age],
+  );
+  return rows.map((row) => row.domain);
+}
+
+// Best suitable activity for the day, other than `exclude`: with `preferWorksheet`, first one with a
+// worksheet that fits the child's age when the family has a printer; then nearest the child's age,
+// then not done by this child before, then picked for the child's disability detail, then nearest difficulty,
+// then most shared interests. `printable: false` leaves out activities with a worksheet. Returns its id, or
+// undefined when none is suitable.
+export async function pickActivity(q, { childId, age, domain, difficulty, exclude = [], printable = true, preferWorksheet = false }) {
+  const { rows } = await q.query(
+    `SELECT a.id ${SUITABLE} AND a.domain = $3 AND a.id <> ALL($5::int[]) AND (a.printable IS NOT TRUE OR $6)
      ORDER BY
+       NOT (${WORKSHEET} AND $7 AND $2::int BETWEEN a.min_age AND a.max_age),
        ${AGE_GAP},
        EXISTS (SELECT 1 FROM plan_days pd JOIN weekly_plans wp ON wp.id = pd.plan_id
                WHERE wp.child_id = c.id AND pd.activity_id = a.id)
@@ -77,21 +95,26 @@ export async function pickActivity(q, { childId, age, domain, difficulty, exclud
         WHERE ci.child_id = c.id AND i.name = ANY(a.interests)) DESC,
        a.id
      LIMIT 1`,
-    [childId, age, domain, difficulty, exclude],
+    [childId, age, domain, difficulty, exclude, printable, preferWorksheet],
   );
   return rows[0]?.id;
 }
 
-// Plans never overlap, so at most one covers a date.
-export async function findPlanCovering(q, childId, date) {
+// The child's newest plan that covers today or starts later: a plan finished early is followed by
+// the next week's plan right away. Plans never overlap. `complete`: every day has a rated activity.
+export async function findCurrentPlan(q, childId, today) {
   const { rows: [plan] } = await q.query(
-    `SELECT id, start_date::text AS start_date FROM weekly_plans
-     WHERE child_id = $1 AND start_date <= $2::date AND start_date > $2::date - 7`,
-    [childId, date],
+    `SELECT p.id, p.start_date::text AS start_date,
+       NOT EXISTS (SELECT 1 FROM plan_days d WHERE d.plan_id = p.id AND d.feedback IS NULL
+         AND NOT EXISTS (SELECT 1 FROM plan_day_activities x WHERE x.plan_id = d.plan_id AND x.date = d.date)) AS complete
+     FROM weekly_plans p
+     WHERE p.child_id = $1 AND p.start_date > $2::date - 7
+     ORDER BY p.start_date DESC LIMIT 1`,
+    [childId, today],
   );
   if (!plan) return undefined;
   const { rows } = await q.query(`SELECT ${DAY_COLUMNS} WHERE d.plan_id = $1 ORDER BY d.date`, [plan.id]);
-  return { id: plan.id, startDate: plan.start_date, days: rows.map(toDay) };
+  return { id: plan.id, startDate: plan.start_date, complete: plan.complete, days: rows.map(toDay) };
 }
 
 // Every finished activity of these children, newest first: current ones once rated, then the
@@ -130,7 +153,7 @@ export async function insertPlan(q, { childId, startDate, days }) {
 
 export async function findDay(q, childId, date) {
   const { rows } = await q.query(`SELECT ${DAY_COLUMNS} WHERE p.child_id = $1 AND d.date = $2`, [childId, date]);
-  return rows[0] && { planId: rows[0].plan_id, ...toDay(rows[0]) };
+  return rows[0] && { planId: rows[0].plan_id, startDate: rows[0].start_date, ...toDay(rows[0]) };
 }
 
 // Pins only an unopened day, so a concurrent open keeps the first choice.
@@ -138,6 +161,14 @@ export async function pinActivity(q, { planId, date, activityId }) {
   await q.query(
     'UPDATE plan_days SET activity_id = $3 WHERE plan_id = $1 AND date = $2 AND activity_id IS NULL',
     [planId, date, activityId],
+  );
+}
+
+// Swaps the unrated current activity for `activityId`, so a concurrent swap changes nothing.
+export async function replaceActivity(q, { planId, date, currentId, activityId }) {
+  await q.query(
+    'UPDATE plan_days SET activity_id = $4 WHERE plan_id = $1 AND date = $2 AND activity_id = $3 AND feedback IS NULL',
+    [planId, date, currentId, activityId],
   );
 }
 

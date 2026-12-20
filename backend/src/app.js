@@ -8,13 +8,14 @@ import childrenRoutes from './modules/children/routes.js';
 import developmentRoutes from './modules/development/routes.js';
 import plansRoutes from './modules/plans/routes.js';
 import profileRoutes from './modules/profile/routes.js';
+import worksheetsRoutes from './modules/worksheets/routes.js';
 import { istanbulDate } from './shared/dates.js';
 import { SESSION_COOKIE, SESSION_MAX_AGE } from './shared/auth.js';
 import { errorHandler } from './shared/errors.js';
 import { generateText } from './shared/gemini.js';
 
 // Feature modules, each a Fastify plugin mounted under /api. Add new features here.
-const MODULES = [catalogRoutes, developmentRoutes, authRoutes, childrenRoutes, plansRoutes, profileRoutes];
+const MODULES = [catalogRoutes, developmentRoutes, authRoutes, childrenRoutes, plansRoutes, profileRoutes, worksheetsRoutes];
 
 // db: a pg Pool (or a stand-in with query/connect); now: injectable clock for tests;
 // gemini: prompt => reply text, replaced in tests so they never call the real API.

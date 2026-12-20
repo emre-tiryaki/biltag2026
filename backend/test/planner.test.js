@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildPrompt, draftPlan, fallbackPlan, planProblem } from '../src/modules/plans/planner.js';
+import { buildPrompt, draftPlan, fallbackPlan, planProblem, worksheetFirst } from '../src/modules/plans/planner.js';
 
 const COG = 'Bilişsel Gelişim';
 const LANG = 'Dil Gelişimi';
@@ -126,4 +126,27 @@ test('draftPlan falls back and logs when Gemini fails, times out or breaks the r
     assert.deepEqual(days, fallbackPlan(rules, []), name);
     assert.equal(log.warnings.length, 1, name);
   }
+});
+
+test('worksheetFirst moves a worksheet domain to day 1 only when the plan stays valid', () => {
+  const FINE = 'İnce Motor Gelişimi';
+  const rules = { allowed: [COG, LANG, FINE], targets: [] };
+  const drafted = plan(LANG, COG, FINE, COG, LANG, FINE, COG);
+  // swapped with the first later day that keeps the rules
+  const moved = worksheetFirst(drafted, rules, [FINE]);
+  assert.equal(moved[0].domain, FINE);
+  assert.equal(planProblem(moved, rules), null);
+  assert.deepEqual(moved.map((d) => d.domain).sort(), drafted.map((d) => d.domain).sort(), 'same days, reordered');
+  // already first, or no worksheet domain: unchanged
+  assert.equal(worksheetFirst(drafted, rules, [LANG]), drafted);
+  assert.equal(worksheetFirst(drafted, rules, []), drafted);
+  // no such day to swap: day 1 takes the domain with its own reason
+  const noFine = plan(LANG, COG, LANG, COG, LANG, COG, LANG);
+  const changed = worksheetFirst(noFine, rules, [FINE]);
+  assert.equal(changed[0].domain, FINE);
+  assert.match(changed[0].reason, /çalışma kağıdı/);
+  // one goal on days 1, 3, 5, 7: any change breaks it, so the plan is kept
+  const goal = { allowed: [COG, LANG, FINE], targets: [LANG] };
+  const goalPlan = plan(LANG, COG, LANG, FINE, LANG, COG, LANG);
+  assert.equal(worksheetFirst(goalPlan, goal, [FINE]), goalPlan);
 });

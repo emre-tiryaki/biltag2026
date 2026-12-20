@@ -371,7 +371,6 @@ test('activity choice: hard rules, then not done, nearest difficulty, interests;
   // dil-top (no ball at home) is never chosen; dil-buyuk (age 5+) loses to activities that fit the age
   assert.equal(await title('2026-12-19'), 'dil-muzik'); // difficulty 3 and matches interest
   assert.equal(await title('2026-12-19', partner), 'dil-muzik', 'same day, same activity');
-  assert.equal((await open(owner, id, '2026-12-20')).statusCode, 400, 'future day');
 
   setToday('2026-12-25');
   const both = await Promise.all([open(owner, id, '2026-12-21'), open(partner, id, '2026-12-21')]);
@@ -397,7 +396,7 @@ test('more activities a day: same domain, never repeated that day, only after ra
   assert.equal((await next(owner, id, '2026-12-19')).statusCode, 409, 'not opened yet');
   await open(owner, id, '2026-12-19'); // dil-muzik
   assert.equal((await next(owner, id, '2026-12-19')).statusCode, 409, 'not rated yet');
-  assert.equal((await next(owner, id, '2026-12-20')).statusCode, 400, 'future day');
+  assert.equal((await next(owner, id, '2026-12-20')).statusCode, 409, 'future day not opened yet');
   await rate(owner, id, '2026-12-19', 'uygun');
 
   const both = await Promise.all([next(owner, id, '2026-12-19'), next(partner, id, '2026-12-19')]);
@@ -615,11 +614,8 @@ test('a plan holds only topics; the activity is chosen when its day is opened, f
   )).rows.map((r) => r.date);
   assert.deepEqual(await pinned(), []);
 
-  // future days stay topic-only: they cannot be opened or rated
-  for (const date of ['2026-12-20', '2026-12-25']) {
-    assert.equal((await open(partner, id, date)).statusCode, 400);
-    assert.equal((await rate(owner, id, date, 'uygun')).statusCode, 409);
-  }
+  // unopened future days stay topic-only: they cannot be rated
+  for (const date of ['2026-12-20', '2026-12-25']) assert.equal((await rate(owner, id, date, 'uygun')).statusCode, 409);
   assert.deepEqual(await pinned(), []);
 
   // chosen from what the home has on the day: a ball bought after planning counts
@@ -653,4 +649,158 @@ test('a plan holds only topics; the activity is chosen when its day is opened, f
   assert.equal(none.statusCode, 422);
   assert.deepEqual(none.json(), { error: 'No suitable activities for this child' });
   assert.deepEqual(await pinned(), ['2026-12-19', '2026-12-20', '2026-12-21', '2026-12-22']);
+});
+
+test('worksheet: offered only with a printer, generated per family, or swapped for a plain activity', { skip }, async (t) => {
+  setToday('2026-12-19');
+  const { rows: [{ id: printableId }] } = await pool.query(
+    `INSERT INTO activities (title, domain, difficulty, min_age, max_age, instructions, printable)
+     VALUES ('dil-kagit', $1, 3, 3, 6, 'Talimat', true) RETURNING id`, [LANG],
+  );
+  t.after(async () => {
+    await pool.query('UPDATE plan_days SET activity_id = NULL WHERE activity_id = $1', [printableId]);
+    await pool.query('DELETE FROM activities WHERE id = $1', [printableId]);
+  });
+  const { owner, partner, ids: [id] } = await family([child({ interests: ['Müzik'], developmentGoals: [LANG] })]);
+  const other = await family([child({})]);
+  replyWith(days([LANG, 3], [COG, 1], [LANG, 3], [GROSS, 2], [LANG, 3], [COG, 1], [LANG, 2]));
+  const plan = (await getPlan(owner, id)).json();
+  await open(owner, id, '2026-12-19');
+  await pool.query('UPDATE plan_days SET activity_id = $2 WHERE plan_id = $1 AND date = $3', [plan.id, printableId, '2026-12-19']);
+  const day = async () => (await getPlan(owner, id)).json().days[0];
+  const create = (headers, payload, childId = id) =>
+    app.inject({ method: 'POST', url: `/api/children/${childId}/worksheets`, headers, payload });
+  const plain = (headers) => app.inject({ method: 'POST', url: `/api/children/${id}/weekly-plan/days/2026-12-19/plain-activity`, headers });
+  const printer = (materials) => pool.query('UPDATE users SET materials = $2 WHERE id = (SELECT user_id FROM children WHERE id = $1)', [id, materials]);
+
+  // no printer at home: the activity shows as before, with no worksheet and no swap
+  assert.equal((await day()).activity.worksheet, false);
+  assert.equal((await create(owner, { activityId: printableId, difficulty: 3 })).statusCode, 422);
+  assert.equal((await plain(owner)).statusCode, 409);
+
+  await printer(['Oyun hamuru', 'Yazıcı']);
+  assert.equal((await day()).activity.worksheet, true);
+  prompts.length = 0;
+  geminiReply = async () => JSON.stringify({ kind: 'nokta-birlestir', shape: 'nota', title: 'Ne çıkacak?', note: 'Birlikte sayın.' });
+  const sheet = await create(partner, { activityId: printableId, difficulty: 3 });
+  assert.equal(sheet.statusCode, 200, sheet.body);
+  assert.equal(sheet.json().dots.length, 30);
+  assert.match(prompts[0], /"Müzik"/);
+  for (const secret of ['Can', '2022-05-01']) assert.ok(!prompts[0].includes(secret), `prompt mentions ${secret}`);
+  geminiReply = async () => { throw new Error('down'); };
+  assert.equal((await create(owner, { activityId: printableId, difficulty: 1 })).json().kind, 'nokta-birlestir', 'fallback for a 4-year-old');
+
+  const plainId = (await pool.query("SELECT id FROM activities WHERE title = 'dil-muzik'")).rows[0].id;
+  assert.equal((await create(owner, { activityId: plainId, difficulty: 2 })).statusCode, 400, 'not printable');
+  assert.equal((await create(owner, { activityId: printableId, difficulty: 4 })).statusCode, 400);
+  assert.equal((await create(other.owner, { activityId: printableId, difficulty: 2 })).statusCode, 404, 'another family’s child');
+  assert.equal((await create(apiHeaders, { activityId: printableId, difficulty: 2 })).statusCode, 401);
+
+  const swapped = await plain(owner);
+  assert.equal(swapped.statusCode, 200, swapped.body);
+  assert.equal(swapped.json().activity.title, 'dil-muzik', 'same domain, no worksheet');
+  assert.equal(swapped.json().activity.worksheet, false);
+  assert.deepEqual(swapped.json().earlier, [], 'the printable activity does not count as done');
+  assert.equal((await plain(partner)).statusCode, 409, 'nothing left to swap');
+
+  // a family makes at most 10 worksheets a minute; another family is not held back
+  let status;
+  for (let n = 0; n < 10 && status !== 429; n += 1) status = (await create(owner, { activityId: printableId, difficulty: 2 })).statusCode;
+  assert.equal(status, 429);
+  await pool.query('UPDATE users SET materials = $2 WHERE id = (SELECT user_id FROM children WHERE id = $1)', [other.ids[0], ['Yazıcı']]);
+  assert.equal((await create(other.owner, { activityId: printableId, difficulty: 2 }, other.ids[0])).statusCode, 200);
+});
+
+test('the next day opens once the day before is finished, without waiting for its date', { skip }, async () => {
+  setToday('2026-12-19');
+  const { owner, partner, ids: [id] } = await family([child({ interests: ['Müzik'], developmentGoals: [LANG] })]);
+  replyWith(days([LANG, 3], [COG, 1], [LANG, 3], [GROSS, 2], [LANG, 3], [COG, 1], [LANG, 2]));
+  await getPlan(owner, id);
+  const locked = await open(owner, id, '2026-12-20');
+  assert.equal(locked.statusCode, 400);
+  assert.deepEqual(locked.json(), { error: 'Finish the previous day first' });
+  await open(owner, id, '2026-12-19');
+  assert.equal((await open(owner, id, '2026-12-20')).statusCode, 400, 'opened but not rated');
+  await rate(owner, id, '2026-12-19', 'uygun');
+
+  const early = await open(partner, id, '2026-12-20');
+  assert.equal(early.statusCode, 200, early.body);
+  assert.equal(early.json().activity.title, 'bilis-gorme');
+  assert.equal((await open(owner, id, '2026-12-21')).statusCode, 400, 'only one day ahead');
+  assert.equal((await rate(owner, id, '2026-12-20', 'kolay')).statusCode, 200);
+  assert.equal((await open(owner, id, '2026-12-21')).json().activity.title, 'dil-sessiz');
+  await rate(owner, id, '2026-12-21', 'uygun');
+  assert.equal((await next(owner, id, '2026-12-21')).statusCode, 200, 'more activities on an early day too');
+  // a day with a rated earlier activity counts as finished
+  assert.equal((await open(owner, id, '2026-12-22')).statusCode, 200);
+  assert.equal((await open(owner, id, '2026-12-26')).statusCode, 404, 'outside the plan');
+});
+
+test('a finished plan is followed by the next 7 days at once', { skip }, async () => {
+  setToday('2026-12-19');
+  const { owner, partner, ids: [id] } = await family([child({ interests: ['Müzik'], developmentGoals: [LANG] })]);
+  replyWith(days([LANG, 3], [COG, 1], [LANG, 3], [GROSS, 2], [LANG, 3], [COG, 1], [LANG, 2]));
+  const first = (await getPlan(owner, id)).json();
+  const find = (headers = owner) => app.inject({ url: `/api/children/${id}/weekly-plan`, headers });
+  for (const { date } of first.days.slice(0, 6)) {
+    await open(owner, id, date);
+    await rate(owner, id, date, 'uygun');
+  }
+  // the last day counts as done with a rated earlier activity, even while a new one is unrated
+  await open(owner, id, '2026-12-25');
+  await rate(owner, id, '2026-12-25', 'uygun');
+  assert.equal((await next(owner, id, '2026-12-25')).statusCode, 200);
+  assert.equal((await find()).statusCode, 404, 'a finished plan is not current');
+
+  const both = await Promise.all([getPlan(owner, id), getPlan(partner, id)]);
+  const second = both[0].json();
+  assert.equal(second.startDate, '2026-12-26', 'starts after the finished plan: no overlap');
+  assert.equal(both[1].json().id, second.id, 'parents asking at once get one plan');
+  assert.equal((await find(partner)).json().id, second.id);
+  assert.equal((await open(owner, id, '2026-12-26')).statusCode, 200, 'its days can be opened now');
+  assert.equal((await open(owner, id, '2026-12-25')).json().activity.title, (await open(partner, id, '2026-12-25')).json().activity.title,
+    'the finished plan’s days stay reachable');
+
+  // once the dates pass, a plan starts from today as before
+  setToday('2027-01-10');
+  assert.equal((await find()).statusCode, 404);
+  assert.equal((await getPlan(owner, id)).json().startDate, '2027-01-10');
+});
+
+test('with a printer the week starts with a worksheet activity', { skip }, async (t) => {
+  setToday('2026-12-19');
+  const { rows: [{ id: printableId }] } = await pool.query(
+    `INSERT INTO activities (title, domain, difficulty, min_age, max_age, instructions, printable, worksheet_kind)
+     VALUES ('dil-kagit', $1, 1, 3, 6, 'Talimat', true, 'labirent') RETURNING id`, [LANG],
+  );
+  t.after(async () => {
+    await pool.query('DELETE FROM plan_day_activities WHERE activity_id = $1', [printableId]);
+    await pool.query('UPDATE plan_days SET activity_id = NULL, feedback = NULL WHERE activity_id = $1', [printableId]);
+    await pool.query('DELETE FROM activities WHERE id = $1', [printableId]);
+  });
+  const drafted = days([COG, 1], [LANG, 3], [GROSS, 2], [LANG, 3], [COG, 1], [GROSS, 2], [LANG, 2]);
+  const withPrinter = await family([child({ interests: ['Müzik'], developmentGoals: [] })]);
+  const without = await family([child({ interests: ['Müzik'], developmentGoals: [] })]);
+  await pool.query("UPDATE users SET materials = materials || '{Yazıcı}' WHERE id = (SELECT user_id FROM children WHERE id = $1)", [withPrinter.ids[0]]);
+
+  replyWith(drafted);
+  const plan = (await getPlan(withPrinter.owner, withPrinter.ids[0])).json();
+  assert.deepEqual(plan.days.map((d) => d.domain), [LANG, COG, GROSS, LANG, COG, GROSS, LANG], 'day 1 swapped with a worksheet domain');
+  const first = (await open(withPrinter.owner, withPrinter.ids[0], '2026-12-19')).json();
+  assert.equal(first.activity.title, 'dil-kagit', 'first day: the worksheet activity before nearer difficulty and interests');
+  assert.equal(first.activity.worksheet, true);
+  const sheet = await app.inject({ method: 'POST', url: `/api/children/${withPrinter.ids[0]}/worksheets`, headers: withPrinter.owner,
+    payload: { activityId: printableId, difficulty: 1 } });
+  assert.equal(sheet.json().kind, 'labirent', 'the activity fixes the kind');
+  await rate(withPrinter.owner, withPrinter.ids[0], '2026-12-19', 'uygun');
+  await open(withPrinter.owner, withPrinter.ids[0], '2026-12-20');
+  await rate(withPrinter.owner, withPrinter.ids[0], '2026-12-20', 'uygun');
+  await open(withPrinter.owner, withPrinter.ids[0], '2026-12-21');
+  await rate(withPrinter.owner, withPrinter.ids[0], '2026-12-21', 'uygun');
+  const later = (await open(withPrinter.owner, withPrinter.ids[0], '2026-12-22')).json();
+  assert.equal(later.activity.title, 'dil-muzik', 'later days rank as usual');
+
+  replyWith(drafted);
+  const plain = (await getPlan(without.owner, without.ids[0])).json();
+  assert.equal(plain.days[0].domain, COG, 'no printer: the plan is kept');
 });
