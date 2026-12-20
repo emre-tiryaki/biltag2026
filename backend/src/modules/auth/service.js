@@ -4,6 +4,7 @@ import { badRequest, conflict, unauthorized } from '../../shared/errors.js';
 import { implausibleDates } from '../../shared/family-rules.js';
 import { countKnownMaterials } from '../catalog/repository.js';
 import * as children from '../children/repository.js';
+import { detailMismatch } from '../children/schemas.js';
 import * as users from './repository.js';
 
 const BCRYPT_ROUNDS = 10;
@@ -38,6 +39,7 @@ export async function registerFamily(db, body, today, session) {
   if (partner?.email.toLowerCase() === email) throw badRequest('Partner email must differ');
   const implausible = implausibleDates(body, today);
   if (implausible) throw badRequest(implausible);
+  if (kids.some((kid) => detailMismatch(kid.disability, kid.disabilityDetail))) throw badRequest('Disability detail does not match disability');
   if ((await countKnownMaterials(db, materials)) !== materials.length) throw badRequest('Unknown material');
 
   // hash before taking a pool connection: bcrypt is slow
@@ -60,6 +62,7 @@ export async function registerFamily(db, body, today, session) {
           birthDate: kid.birthDate,
           school: kid.school,
           disability: kid.disability,
+          disabilityDetail: kid.disabilityDetail ?? null,
           developmentGoals: kid.developmentGoals ?? [],
           assessmentCompleted: kid.developmentAnswers !== undefined,
         });

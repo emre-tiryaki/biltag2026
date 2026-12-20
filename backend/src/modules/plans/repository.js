@@ -1,22 +1,30 @@
 // `q` is the pool or a transaction client: anything with query(sql, params).
 
+// The child's disability rows: ad for the disability, dd for its detail when the parent gave one.
+const DISABILITY_JOINS = `
+  LEFT JOIN activity_disabilities ad ON ad.activity_id = a.id AND ad.disability = c.disability
+  LEFT JOIN activity_disability_details dd ON dd.activity_id = a.id
+    AND dd.disability = c.disability AND dd.detail = c.disability_detail`;
+
 // Activities child $1 may do. Never relaxed: every material is at the family's home (on the
-// owner row), and a disability needs an explicit suitability row. Age is not a filter: activities
-// nearest the child's age are preferred (see AGE_GAP), so every age gets suggestions.
+// owner row), and a disability needs an explicit suitability row, unless a row for its detail
+// says otherwise. Age is not a filter: activities nearest the child's age are preferred (see
+// AGE_GAP), so every age gets suggestions.
 const SUITABLE = `
   FROM activities a
   JOIN children c ON c.id = $1
   JOIN users u ON u.id = c.user_id
-  LEFT JOIN activity_disabilities ad ON ad.activity_id = a.id AND ad.disability = c.disability
+  ${DISABILITY_JOINS}
   WHERE a.materials <@ u.materials
-    AND (c.disability IS NULL OR ad.activity_id IS NOT NULL)`;
+    AND coalesce(dd.suitable, c.disability IS NULL OR ad.activity_id IS NOT NULL)`;
 
 // Years child aged $2 is outside the activity's range; 0 when the age fits.
 const AGE_GAP = 'greatest(a.min_age - $2::int, $2::int - a.max_age, 0)';
 
 const DAY_COLUMNS = `
   d.plan_id, d.date::text AS date, d.domain, d.difficulty, d.reason, d.feedback,
-  a.id AS activity_id, a.title, a.instructions, a.steps, a.materials, a.difficulty AS activity_difficulty, ad.adaptation_note,
+  a.id AS activity_id, a.title, a.instructions, a.steps, a.materials, a.difficulty AS activity_difficulty,
+  coalesce(dd.adaptation_note, ad.adaptation_note) AS adaptation_note,
   (SELECT coalesce(json_agg(json_build_object('id', x.activity_id, 'title', xa.title, 'feedback', x.feedback) ORDER BY x.id), '[]')
    FROM plan_day_activities x JOIN activities xa ON xa.id = x.activity_id
    WHERE x.plan_id = d.plan_id AND x.date = d.date) AS earlier
@@ -24,7 +32,7 @@ const DAY_COLUMNS = `
   JOIN weekly_plans p ON p.id = d.plan_id
   JOIN children c ON c.id = p.child_id
   LEFT JOIN activities a ON a.id = d.activity_id
-  LEFT JOIN activity_disabilities ad ON ad.activity_id = a.id AND ad.disability = c.disability`;
+  ${DISABILITY_JOINS}`;
 
 const toDay = (row) => ({
   date: row.date,
@@ -51,7 +59,8 @@ export async function suitableDomains(q, childId) {
 }
 
 // Best suitable activity for the day, other than `exclude`: nearest the child's age, then not done
-// by this child before, then nearest difficulty, then most shared interests. Returns its id, or
+// by this child before, then picked for the child's disability detail, then nearest difficulty,
+// then most shared interests. Returns its id, or
 // undefined when none is suitable.
 export async function pickActivity(q, { childId, age, domain, difficulty, exclude = [] }) {
   const { rows } = await q.query(
@@ -62,6 +71,7 @@ export async function pickActivity(q, { childId, age, domain, difficulty, exclud
                WHERE wp.child_id = c.id AND pd.activity_id = a.id)
          OR EXISTS (SELECT 1 FROM plan_day_activities pa JOIN weekly_plans wp ON wp.id = pa.plan_id
                     WHERE wp.child_id = c.id AND pa.activity_id = a.id),
+       dd.activity_id IS NULL,
        abs(a.difficulty - $4::int),
        (SELECT count(*) FROM child_interests ci JOIN interests i ON i.id = ci.interest_id
         WHERE ci.child_id = c.id AND i.name = ANY(a.interests)) DESC,

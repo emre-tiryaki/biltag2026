@@ -28,9 +28,9 @@ export function fakeDb() {
       } else if (sql.startsWith('DELETE FROM user_interests')) {
         t.userInterests = t.userInterests.filter((row) => row.user_id !== params[0]);
       } else if (sql.startsWith('INSERT INTO children')) {
-        const [user_id, name, gender, birth_date, school, disability, development_goals, assessment_completed] = params;
+        const [user_id, name, gender, birth_date, school, disability, disability_detail, development_goals, assessment_completed] = params;
         const id = t.children.length + 1;
-        t.children.push({ id, user_id, name, gender, birth_date, school, disability, development_goals, assessment_completed });
+        t.children.push({ id, user_id, name, gender, birth_date, school, disability, disability_detail, development_goals, assessment_completed });
         return { rows: [{ id }] };
       } else if (sql.startsWith('INSERT INTO child_interests')) {
         fkCheck(params[1]);
@@ -68,7 +68,7 @@ export function fakeDb() {
       } else if (sql.startsWith('SELECT c.id, c.name, c.gender')) {
         return { rows: t.children.filter((row) => row.user_id === params[0]).map((child) => ({
           id: child.id, name: child.name, gender: child.gender, birthDate: child.birth_date,
-          school: child.school, disability: child.disability,
+          school: child.school, disability: child.disability, disabilityDetail: child.disability_detail,
           interests: t.childInterests.filter((row) => row.child_id === child.id).map((row) => row.interest_id),
         })) };
       } else if (sql.startsWith('SELECT birth_date::text')) {
@@ -78,10 +78,10 @@ export function fakeDb() {
         const [first_name, last_name, birth_date, role, id] = params;
         Object.assign(t.users.find((row) => row.id === id), { first_name, last_name, birth_date, role });
       } else if (sql.startsWith('UPDATE children SET name')) {
-        const [name, gender, birth_date, school, disability, id, userId] = params;
+        const [name, gender, birth_date, school, disability, disability_detail, id, userId] = params;
         const child = t.children.find((row) => row.id === id && row.user_id === userId);
         if (!child) return { rows: [] };
-        Object.assign(child, { name, gender, birth_date, school, disability });
+        Object.assign(child, { name, gender, birth_date, school, disability, disability_detail });
         return { rows: [{
           id, name, birthDate: birth_date, developmentGoals: child.development_goals,
           assessmentCompleted: child.assessment_completed,
