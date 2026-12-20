@@ -4,8 +4,10 @@ import { advance, canGoBack, clampIndex, initialQuiz, type QuizResult, type Quiz
 export type { QuizResult, QuizStep };
 
 // Port of frontend/src/quiz/useQuiz.ts without the form event.
-// onFinish returns an error message to show, or nothing on success.
-export function useQuiz(steps: QuizStep[], onFinish: (results: QuizResult[]) => Promise<string | void>) {
+// What finishing can ask for: an error message here, the same on another step, or nothing on success.
+export type FinishResult = string | { index: number; message: string } | void;
+
+export function useQuiz(steps: QuizStep[], onFinish: (results: QuizResult[]) => Promise<FinishResult>) {
   const [raw, setState] = useState(initialQuiz);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -28,12 +30,18 @@ export function useQuiz(steps: QuizStep[], onFinish: (results: QuizResult[]) => 
       }
     }
     setState(next.state);
+    // an error belongs to the step it was shown on
+    if (next.state.index !== state.index) setError('');
     if (!next.finish) return;
     setError('');
     setBusy(true);
     try {
-      const message = await onFinish(next.state.results);
-      if (message) setError(message);
+      const result = await onFinish(next.state.results);
+      if (typeof result === 'object') {
+        // open the step that holds the problem, with its message
+        setState({ ...next.state, index: result.index, feedback: null });
+        setError(result.message);
+      } else if (result) setError(result);
     } catch {
       setError('Bağlantı kurulamadı. İnternetini kontrol edip tekrar dene.');
     } finally {

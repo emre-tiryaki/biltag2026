@@ -5,6 +5,7 @@ import { todayIso } from '../dates';
 import Calendar from '../quiz/Calendar';
 import QuizShell from '../quiz/QuizShell';
 import { useQuiz, type QuizStep } from '../quiz/useQuiz';
+import { registerErrorTarget } from '../registerErrors';
 import { badName, childDateError, DISABILITIES, DISABILITY_DETAILS, GENDERS, MAX_PARENT_AGE, okName, parentDateError, ROLES, SCHOOLS } from '../shared';
 import { useTheme } from '../theme';
 import { Choice, Choices, IconLabel } from '../ui/Choice';
@@ -14,6 +15,8 @@ import ConsentFields, { documentsChanged, useConsent } from './Consent';
 import { assessmentSteps, type AssessmentDraft } from './DevelopmentAssessment';
 
 type Interest = { id: number; name: string; icon: string };
+// id names the step for server errors (see registerErrors.ts)
+type Step = QuizStep & { id: string };
 // undefined = not answered yet; null = "gitmiyor" / "yok"
 type Child = { name: string; gender?: 'kiz' | 'erkek'; birthDate: string; school?: 'anaokulu' | 'ilkokul' | null; disability?: string | null; disabilityDetail?: string | null; interests: number[]; assessment?: AssessmentDraft };
 
@@ -50,6 +53,10 @@ export default function Register({ onSignedIn, onClose }: { onSignedIn: (email: 
   const [partner, setPartnerState] = useState({ firstName: '', lastName: '', birthDate: '', interests: [] as number[], email: '' });
   const setPartner = (patch: Partial<typeof partner>) => setPartnerState((p) => ({ ...p, ...patch }));
   const today = todayIso();
+  // the step the server rejected; its fields are outlined in red until edited
+  const [errorStep, setErrorStep] = useState<string>();
+  const flagged = (id: string) => errorStep === id;
+  const edited = <T,>(id: string, set: (value: T) => void) => (value: T) => { if (flagged(id)) setErrorStep(undefined); set(value); };
 
   function pickChildCount(value: string) {
     const digits = value.replace(/\D/g, '');
@@ -82,16 +89,17 @@ export default function Register({ onSignedIn, onClose }: { onSignedIn: (email: 
   const parentDates = family ? [birthDate, partner.birthDate] : [birthDate];
   const sameEmail = partner.email !== '' && partner.email.trim().toLowerCase() === email.trim().toLowerCase();
 
-  const steps: QuizStep[] = [
+  const steps: Step[] = [
     {
+      id: 'parent-name',
       title: 'Seni tanıyalım',
       valid: okName(firstName) && okName(lastName) && role !== undefined,
       body: (
         <>
           <Input accessibilityLabel="Ad" placeholder="Adın" autoFocus autoComplete="given-name" maxLength={50}
-            value={firstName} onChangeText={setFirstName} />
+            error={flagged('parent-name')} value={firstName} onChangeText={edited('parent-name', setFirstName)} />
           <Input accessibilityLabel="Soyad" placeholder="Soyadın" autoComplete="family-name" maxLength={50}
-            value={lastName} onChangeText={setLastName} />
+            error={flagged('parent-name')} value={lastName} onChangeText={edited('parent-name', setLastName)} />
           {(badName(firstName) || badName(lastName)) && errorLine(nameError)}
           <Choices>
             {ROLES.map((r) => <Choice key={r.value} selected={role === r.value} onPress={() => setRole(r.value)}>{r.label}</Choice>)}
@@ -100,6 +108,7 @@ export default function Register({ onSignedIn, onClose }: { onSignedIn: (email: 
       ),
     },
     {
+      id: 'parent-birth',
       title: 'Ne zaman doğdun?',
       valid: birthDate !== '' && !parentDateError(birthDate, today),
       body: (
@@ -110,11 +119,13 @@ export default function Register({ onSignedIn, onClose }: { onSignedIn: (email: 
       ),
     },
     {
+      id: 'interests',
       title: 'Nelerden hoşlanırsın?',
       valid: interests.length > 0,
       body: interestChoices(interests, (id) => setInterests((l) => toggle(l, id))),
     },
     {
+      id: 'family',
       title: 'Aile hesabı açmak ister misin?',
       valid: family !== undefined,
       body: (
@@ -130,19 +141,21 @@ export default function Register({ onSignedIn, onClose }: { onSignedIn: (email: 
     ...(family
       ? [
           {
+            id: 'partner-name',
             title: `${partnerAcc} tanıyalım: adı ne?`,
             valid: okName(partner.firstName) && okName(partner.lastName),
             body: (
               <>
                 <Input accessibilityLabel={`${partnerOf} adı`} placeholder="Adı" autoFocus maxLength={50}
-                  value={partner.firstName} onChangeText={(v) => setPartner({ firstName: v })} />
+                  error={flagged('partner-name')} value={partner.firstName} onChangeText={edited('partner-name', (v: string) => setPartner({ firstName: v }))} />
                 <Input accessibilityLabel={`${partnerOf} soyadı`} placeholder="Soyadı" maxLength={50}
-                  value={partner.lastName} onChangeText={(v) => setPartner({ lastName: v })} />
+                  error={flagged('partner-name')} value={partner.lastName} onChangeText={edited('partner-name', (v: string) => setPartner({ lastName: v }))} />
                 {(badName(partner.firstName) || badName(partner.lastName)) && errorLine(nameError)}
               </>
             ),
           },
           {
+            id: 'partner-birth',
             title: `${partnerWho} ne zaman doğdu?`,
             valid: partner.birthDate !== '' && !parentDateError(partner.birthDate, today),
             body: (
@@ -153,6 +166,7 @@ export default function Register({ onSignedIn, onClose }: { onSignedIn: (email: 
             ),
           },
           {
+            id: 'partner-interests',
             title: `${partnerWho} nelerden hoşlanır?`,
             valid: partner.interests.length > 0,
             body: interestChoices(partner.interests, (id) => setPartner({ interests: toggle(partner.interests, id) })),
@@ -160,6 +174,7 @@ export default function Register({ onSignedIn, onClose }: { onSignedIn: (email: 
         ]
       : []),
     {
+      id: 'child-count',
       title: family ? 'Kaç çocuğunuz var?' : 'Kaç çocuğun var?',
       valid: countValid,
       body: (
@@ -170,17 +185,18 @@ export default function Register({ onSignedIn, onClose }: { onSignedIn: (email: 
         </>
       ),
     },
-    ...children.flatMap((c, i): QuizStep[] => {
+    ...children.flatMap((c, i): Step[] => {
       const label = `${children.length > 1 ? `${i + 1}. ç` : 'Ç'}ocuğ${family ? 'unuzu' : 'unu'}`;
       const who = c.name.trim();
       return [
         {
+          id: `child-${i}-name`,
           title: `${label} tanıyalım: adı ne?`,
           valid: okName(c.name) && c.gender !== undefined,
           body: (
             <>
               <Input accessibilityLabel="Çocuğun adı" placeholder="Adı" autoFocus maxLength={50}
-                value={c.name} onChangeText={(name) => setChild(i, { name })} />
+                error={flagged(`child-${i}-name`)} value={c.name} onChangeText={edited(`child-${i}-name`, (name: string) => setChild(i, { name }))} />
               {badName(c.name) && errorLine(nameError)}
               <Choices>
                 {GENDERS.map((g) => (
@@ -191,6 +207,7 @@ export default function Register({ onSignedIn, onClose }: { onSignedIn: (email: 
           ),
         },
         {
+          id: `child-${i}-birth`,
           title: `${who} ne zaman doğdu?`,
           valid: c.birthDate !== '' && !childDateError(c.birthDate, parentDates, today),
           body: (
@@ -203,11 +220,13 @@ export default function Register({ onSignedIn, onClose }: { onSignedIn: (email: 
           ),
         },
         {
+          id: `child-${i}-interests`,
           title: `${who} nelerden hoşlanır?`,
           valid: c.interests.length > 0,
           body: interestChoices(c.interests, (id) => setChild(i, { interests: toggle(c.interests, id) })),
         },
         {
+          id: `child-${i}-school`,
           title: `${who} okula gidiyor mu?`,
           valid: c.school !== undefined,
           body: (
@@ -219,6 +238,7 @@ export default function Register({ onSignedIn, onClose }: { onSignedIn: (email: 
           ),
         },
         {
+          id: `child-${i}-disability`,
           title: `${who} için bir engel durumu var mı?`,
           valid: c.disability !== undefined,
           body: (
@@ -234,6 +254,7 @@ export default function Register({ onSignedIn, onClose }: { onSignedIn: (email: 
         },
         ...(c.disability && DISABILITY_DETAILS[c.disability]
           ? [{
+              id: `child-${i}-detail`,
               title: `${who} için hangisi daha yakın?`,
               valid: c.disabilityDetail !== undefined,
               body: (
@@ -250,15 +271,17 @@ export default function Register({ onSignedIn, onClose }: { onSignedIn: (email: 
               ),
             }]
           : []),
+        // the last assessment step is the goal list
         ...assessmentSteps(
           who,
           c.assessment ?? { answers: [], goals: [] },
           (assessment) => setChild(i, { assessment }),
           { family },
-        ),
+        ).map((step, k, all) => ({ ...step, id: k === all.length - 1 ? `child-${i}-goals` : `child-${i}-assessment-${k}` })),
       ];
     }),
     {
+      id: 'materials',
       title: 'Evde hangi materyaller var?',
       valid: true,
       body: (
@@ -269,14 +292,15 @@ export default function Register({ onSignedIn, onClose }: { onSignedIn: (email: 
       ),
     },
     {
+      id: 'account',
       title: 'Hesap bilgilerin',
       valid: email !== '' && password.length >= 8 && password === confirm,
       body: (
         <>
           <Input keyboardType="email-address" autoCapitalize="none" accessibilityLabel="E-posta" placeholder="E-posta" autoFocus
-            autoComplete="email" textContentType="emailAddress" value={email} onChangeText={setEmail} />
+            autoComplete="email" textContentType="emailAddress" error={flagged('account')} value={email} onChangeText={edited('account', setEmail)} />
           <Input secureTextEntry accessibilityLabel="Şifre" placeholder="Şifre (en az 8 karakter)" maxLength={72}
-            autoComplete="new-password" textContentType="newPassword" value={password} onChangeText={setPassword} />
+            autoComplete="new-password" textContentType="newPassword" value={password} onChangeText={edited('account', setPassword)} />
           {password !== '' && (
             <View style={styles.strength} accessibilityLiveRegion="polite">
               <Progress value={strength.score} total={5} label="Şifre gücü" color={strength.color} />
@@ -291,27 +315,46 @@ export default function Register({ onSignedIn, onClose }: { onSignedIn: (email: 
     },
     ...(family
       ? [{
+          id: 'partner-email',
           title: `${partnerOf} e-postası`,
           valid: partner.email !== '' && !sameEmail,
           body: (
             <>
               {hint(`${partnerNoun} davet bağlantısından e-postasını doğrular ve şifresini belirler.`)}
-              <Input error={sameEmail} keyboardType="email-address" autoCapitalize="none" accessibilityLabel={`${partnerOf} e-postası`}
+              <Input error={sameEmail || flagged('partner-email')} keyboardType="email-address" autoCapitalize="none" accessibilityLabel={`${partnerOf} e-postası`}
                 placeholder={`${partnerOf} e-postası`} autoFocus autoComplete="off" value={partner.email}
-                onChangeText={(v) => setPartner({ email: v })} />
+                onChangeText={edited('partner-email', (v: string) => setPartner({ email: v }))} />
               {sameEmail && errorLine(`${partnerNoun} için farklı bir e-posta yazar mısın?`)}
             </>
           ),
         }]
       : []),
     {
+      id: 'consent',
       title: 'Kayıt onayı',
       valid: !!consent.payload,
       body: <ConsentFields form={consent} />,
     },
   ];
 
+  // Which person the client rules blame, so a server rejection points at the right step.
+  function errorContext() {
+    const childBirth = children.map((c, index) => ({ index, message: childDateError(c.birthDate, parentDates, today) }))
+      .find((c) => c.message);
+    const partnerDate = family ? parentDateError(partner.birthDate, today) : undefined;
+    const ownDate = parentDateError(birthDate, today);
+    const detailChild = children.findIndex((c) => c.disabilityDetail && !(c.disability && DISABILITY_DETAILS[c.disability]?.includes(c.disabilityDetail)));
+    return {
+      family: !!family, partnerNoun,
+      badParent: !ownDate && partnerDate ? 'partner' as const : 'parent' as const,
+      parentDateMessage: ownDate ?? partnerDate,
+      badChildBirth: childBirth?.message ? { index: childBirth.index, message: childBirth.message } : undefined,
+      detailChild: detailChild >= 0 ? detailChild : undefined,
+    };
+  }
+
   async function finish() {
+    setErrorStep(undefined);
     if (!consent.payload) return 'Hesap oluşturmadan önce onayları tamamla.';
     const res = await apiRequest('/api/register', jsonBody('POST', {
       email: email.trim(), password, firstName, lastName, role, birthDate, interests, materials,
@@ -328,7 +371,14 @@ export default function Register({ onSignedIn, onClose }: { onSignedIn: (email: 
       consent.reload();
       return documentsChanged;
     }
-    if (!res.ok) return errorText[res.status] ?? 'Bir şeyler ters gitti. Birazdan tekrar dener misin?';
+    if (!res.ok) {
+      const body = await res.json().catch(() => ({}));
+      const target = registerErrorTarget(res.status, body.error, body.message, errorContext());
+      const index = target ? steps.findIndex((step) => step.id === target.step) : -1;
+      if (!target || index < 0) return errorText[res.status] ?? 'Bir şeyler ters gitti. Birazdan tekrar dener misin?';
+      setErrorStep(target.step);
+      return { index, message: target.message };
+    }
     const data = await res.json();
     onSignedIn(data.email);
   }
