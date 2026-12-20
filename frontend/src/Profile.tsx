@@ -319,7 +319,7 @@ function PartnerForm({ request, role, interests, onAdded }: {
     <form onSubmit={submit} onChange={() => setError('')}>
       <fieldset className="duo-card ma-profile-fields" disabled={busy}>
         <legend>{noun} hesabı</legend>
-        <p className="duo-muted ma-profile-hint">{noun} kendi e-postasıyla giriş yapar, aynı çocukları ve verileri görür.</p>
+        <p className="duo-muted ma-profile-hint">{noun} şifresini kendisi belirler. Çocukların bilgilerini görmek için kendi hesabına giriş yapıp onay verir.</p>
         <div className="ma-profile-names">
           <NameField name="firstName" label="Ad" value="" />
           <NameField name="lastName" label="Soyad" value="" />

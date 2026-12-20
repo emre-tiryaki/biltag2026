@@ -196,6 +196,10 @@ body {
 .ma-main form { display: flex; flex-direction: column; margin-bottom: 16px; }
 .ma-main .duo-error { margin: 0 0 16px; }
 .ma-main .duo-field .duo-error { margin: 0; text-align: left; }
+.ma-consent { display: grid; gap: 16px; text-align: left; }
+.ma-consent summary { cursor: pointer; font-weight: 700; }
+.ma-consent label { display: flex; align-items: flex-start; gap: 10px; cursor: pointer; }
+.ma-consent input { flex: none; width: 18px; height: 18px; }
 .ma-profile-nav { gap: 6px; }
 .ma-profile-nav:not(:disabled) { --fg: var(--duo-blue-dark); }
 .ma-profile-nav > [aria-hidden] { flex: none; font-size: 16px; }

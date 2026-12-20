@@ -10,6 +10,7 @@ const app = buildApp({
   jwtSecret: config.jwtSecret,
   secureCookies: config.secureCookies,
   trustProxy: config.trustedProxyIp,
+  consentController: config.consentController,
   logger: true,
 });
 app.addHook('onClose', () => db.end());

@@ -3,6 +3,9 @@ import Register from './Register';
 import Dashboard from './Dashboard';
 import AppHeader from './AppHeader';
 import { apiRequest } from './api';
+import ConsentFields, { documentsChanged, useConsent } from './Consent';
+
+type Identity = { email: string; consentRequired?: boolean };
 
 const errorText: Record<number, string> = {
   400: 'E-postanı ve en az 8 karakterlik şifreni kontrol et.',
@@ -11,7 +14,7 @@ const errorText: Record<number, string> = {
 };
 
 export default function App() {
-  const [me, setMe] = useState<{ email: string } | null>(null);
+  const [me, setMe] = useState<Identity | null>(null);
   const [loadingSession, setLoadingSession] = useState(true);
   const [registering, setRegistering] = useState(false);
   const [error, setError] = useState('');
@@ -37,8 +40,8 @@ export default function App() {
     return () => controller.abort();
   }, []);
 
-  function signIn(email: string) {
-    setMe({ email });
+  function signIn(identity: Identity) {
+    setMe(identity);
     setRegistering(false);
     setLogoutError('');
   }
@@ -76,12 +79,15 @@ export default function App() {
     });
     if (!res.ok) return setError(errorText[res.status] ?? 'Bir şeyler ters gitti. Birazdan tekrar dener misin?');
     const data = await res.json();
-    signIn(data.email);
+    signIn(data);
   }
 
   if (loadingSession) return <main className="ma-main"><p role="status">Oturum kontrol ediliyor…</p></main>;
 
-  if (registering) return <Register onSignedIn={signIn} onClose={() => setRegistering(false)} />;
+  if (registering) return <Register onSignedIn={(email) => signIn({ email })} onClose={() => setRegistering(false)} />;
+
+  if (me?.consentRequired) return <PartnerConsent request={sessionRequest} onAccepted={() => signIn({ email: me.email })}
+    onLogout={logout} logoutPending={logoutPending} logoutError={logoutError} />;
 
   if (me) return <Dashboard request={sessionRequest} email={me.email} onLogout={logout}
     logoutPending={logoutPending} logoutError={logoutError} />;
@@ -127,6 +133,57 @@ export default function App() {
         <button className="duo-link" onClick={() => setRegistering(true)}>
           Hesabın yok mu? Kayıt ol
         </button>
+      </main>
+    </>
+  );
+}
+
+function PartnerConsent({ request, onAccepted, onLogout, logoutPending, logoutError }: {
+  request: typeof apiRequest; onAccepted: () => void; onLogout: () => void; logoutPending: boolean; logoutError: string;
+}) {
+  const consent = useConsent();
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState('');
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (pending || logoutPending || !consent.payload) return;
+    setPending(true);
+    setError('');
+    try {
+      const response = await request('/api/consent', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(consent.payload),
+      });
+      if (response.ok) onAccepted();
+      else if (response.status === 412) {
+        consent.reload();
+        setError(documentsChanged);
+      } else setError('Onayın kaydedilemedi. Tekrar dener misin?');
+    } catch {
+      setError('Onayın kaydedilemedi. Tekrar dener misin?');
+    } finally {
+      setPending(false);
+    }
+  }
+
+  return (
+    <>
+      <AppHeader />
+      <main className="ma-main">
+        <h1 className="duo-title">Aile hesabı onayı</h1>
+        <form onSubmit={submit}>
+          <fieldset className="ma-quiz__lock" disabled={pending || logoutPending}>
+            <ConsentFields form={consent} />
+          </fieldset>
+          {error && <p className="duo-error ma-gap" role="alert">{error}</p>}
+          <button className="duo-btn duo-btn--primary duo-btn--block ma-gap" disabled={!consent.payload || pending || logoutPending}>
+            {pending ? 'Kaydediliyor…' : 'Onayla ve devam et'}
+          </button>
+        </form>
+        <button className="duo-link" onClick={onLogout} disabled={pending || logoutPending}>Çıkış yap</button>
+        {logoutError && <p className="duo-error" role="alert">{logoutError}</p>}
       </main>
     </>
   );

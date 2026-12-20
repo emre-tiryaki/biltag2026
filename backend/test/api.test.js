@@ -4,7 +4,9 @@ import bcrypt from 'bcryptjs';
 import { buildApp } from '../src/app.js';
 import { fakeDb } from './support/fake-db.js';
 
+const consent = { consent: true, termsAccepted: true, consentVersion: 'dev-1' };
 const signup = {
+  ...consent,
   email: 'A@b.com',
   password: 'password123',
   firstName: ' Ayşe ',
@@ -23,6 +25,8 @@ const signup = {
 const apiHeaders = { 'x-biltag-request': '1' };
 const sessionCookie = (response) => response.headers['set-cookie'].split(';')[0];
 const sessionHeaders = (response) => ({ ...apiHeaders, cookie: sessionCookie(response) });
+const acceptConsent = (app, headers, payload = consent) =>
+  app.inject({ method: 'POST', url: '/api/consent', headers, payload });
 
 test('cookie sessions expire, use current database identity and are revoked by logout', async (t) => {
   const db = fakeDb();
@@ -141,6 +145,8 @@ test('register, login, me', async () => {
   assert.deepEqual(db.tables.children.map((child) => child.development_goals), [[], []]);
   assert.deepEqual(db.tables.children.map((child) => child.assessment_completed), [false, false]);
   assert.equal(db.tables.users[0].daily_minutes, 25);
+  assert.ok(db.tables.users[0].consent_at instanceof Date);
+  assert.equal(db.tables.users[0].consent_version, consent.consentVersion);
   assert.equal(db.tables.children.length, 2);
   assert.equal(db.tables.children[1].disability, 'İşitme');
   assert.equal(db.tables.children[1].disability_detail, 'İleri düzey');
@@ -181,6 +187,29 @@ test('registration rolls back the family if the session cannot be saved', async 
   assert.equal(response.headers['set-cookie'], undefined);
   assert.equal(db.tables.users.length, 0);
   assert.equal(db.tables.children.length, 0);
+});
+
+test('registration requires explicit acceptance and the version of the displayed documents', async (t) => {
+  const db = fakeDb();
+  const app = buildApp({ db, jwtSecret: 'test-secret', consentController: { version: 'test-2' } });
+  t.after(() => app.close());
+  const documents = await app.inject('/api/consent');
+  assert.equal(documents.statusCode, 200);
+  assert.equal(documents.json().version, 'test-2');
+  const register = registrationRequests(app);
+
+  for (const field of ['consent', 'termsAccepted']) {
+    for (const invalid of [undefined, false, 'true', 1]) {
+      assert.equal((await register({ ...signup, consentVersion: 'test-2', [field]: invalid })).statusCode, 400);
+    }
+  }
+  assert.equal((await register({ ...signup, consentVersion: undefined })).statusCode, 400);
+  assert.equal((await register(signup)).statusCode, 412);
+  assert.equal(db.tables.users.length, 0);
+  assert.equal(db.tables.children.length, 0);
+  assert.equal(db.tables.sessions.length, 0);
+  assert.equal((await register({ ...signup, consentVersion: 'test-2' })).statusCode, 201);
+  assert.equal(db.tables.users[0].consent_version, 'test-2');
 });
 
 test('register validates and stores development goals for each child', async () => {
@@ -289,6 +318,7 @@ test('parents can edit their own profile and their shared children', async (t) =
   assert.equal(registered.statusCode, 201);
   const owner = sessionCookie(registered);
   const partner = sessionCookie(await request('POST', '/api/login', baba));
+  assert.equal((await request('POST', '/api/consent', consent, partner)).statusCode, 204);
   assert.equal((await request('GET', '/api/profile')).statusCode, 401);
   const profile = await request('GET', '/api/profile', undefined, partner);
   assert.equal(profile.statusCode, 200);
@@ -357,6 +387,9 @@ test('a parent registered alone can add the other parent from the profile', asyn
 
   const login = await request('POST', '/api/login', baba);
   assert.equal(login.statusCode, 200);
+  assert.deepEqual(login.json(), { email: 'baba@b.com', consentRequired: true });
+  assert.equal((await request('GET', '/api/profile', undefined, sessionCookie(login))).statusCode, 403);
+  assert.equal((await request('POST', '/api/consent', consent, sessionCookie(login))).statusCode, 204);
   const shared = (await request('GET', '/api/profile', undefined, sessionCookie(login))).json();
   assert.equal(shared.partner.email, 'a@b.com');
   assert.equal(shared.children.length, signup.children.length);
@@ -368,7 +401,7 @@ test('profile patches preserve missing fields on legacy accounts and children', 
   t.after(() => app.close());
   const registered = await app.inject({ method: 'POST', url: '/api/register', headers: apiHeaders, payload: signup });
   assert.equal(registered.statusCode, 201);
-  Object.assign(db.tables.users[0], { first_name: null, birth_date: null, role: null });
+  Object.assign(db.tables.users[0], { first_name: null, birth_date: null, role: null, consent_at: null, consent_version: null });
   Object.assign(db.tables.children[0], { name: null, gender: null, birth_date: '2006-12-19' });
   const headers = sessionHeaders(registered);
   const parent = await app.inject({ method: 'PATCH', url: '/api/profile', headers, payload: { lastName: 'Demir' } });
@@ -392,10 +425,11 @@ test('family account: partner logs in and shares the owner family', async () => 
   assert.equal((await post({ firstName: ' ' })).statusCode, 400);
   assert.equal((await post({ birthDate: undefined })).statusCode, 400);
   assert.equal((await post({ interests: undefined })).statusCode, 400);
-  assert.equal((await post({})).statusCode, 201);
+  const registered = await post(consent);
+  assert.equal(registered.statusCode, 201);
   assert.deepEqual(db.tables.users[1], {
     id: 2, email: 'baba@b.com', password_hash: db.tables.users[1].password_hash, first_name: 'Mehmet', last_name: 'Yılmaz',
-    birth_date: '1988-07-01', role: 'baba', materials: [], family_id: 1, daily_minutes: null,
+    birth_date: '1988-07-01', role: 'baba', materials: [], family_id: 1, daily_minutes: null, consent_at: null, consent_version: null,
   });
   assert.deepEqual(db.tables.userInterests, [{ user_id: 1, interest_id: 1 }, { user_id: 2, interest_id: 2 }]);
   assert.equal(db.tables.children.length, 2);
@@ -406,6 +440,27 @@ test('family account: partner logs in and shares the owner family', async () => 
 
   const login = await app.inject({ method: 'POST', url: '/api/login', headers: apiHeaders, payload: { email: 'baba@b.com', password: 'password456' } });
   assert.equal(login.statusCode, 200);
+  assert.deepEqual(login.json(), { email: 'baba@b.com', consentRequired: true });
+  const owner = db.tables.users[0];
+  const partner = db.tables.users[1];
+  assert.equal(partner.consent_at, null);
+  assert.equal(partner.consent_version, null);
+  const headers = sessionHeaders(login);
+  assert.deepEqual((await app.inject({ url: '/api/me', headers })).json(), login.json());
+  assert.equal((await app.inject({ url: '/api/children', headers })).statusCode, 403);
+  assert.equal((await acceptConsent(app, apiHeaders)).statusCode, 401);
+  assert.equal((await acceptConsent(app, sessionHeaders(registered))).statusCode, 403);
+  assert.equal((await acceptConsent(app, headers, { ...consent, consent: false })).statusCode, 400);
+  assert.equal((await acceptConsent(app, headers, { ...consent, consentVersion: 'old' })).statusCode, 412);
+  assert.equal(partner.consent_at, null);
+  const ownerConsentAt = owner.consent_at;
+  assert.equal((await acceptConsent(app, headers)).statusCode, 204);
+  assert.equal(owner.consent_at, ownerConsentAt);
+  assert.equal(partner.consent_version, consent.consentVersion);
+  const partnerConsentAt = partner.consent_at;
+  assert.ok(partnerConsentAt instanceof Date);
+  assert.equal((await acceptConsent(app, headers)).statusCode, 204);
+  assert.equal(partner.consent_at, partnerConsentAt);
   const me = await app.inject({ url: '/api/me', headers: sessionHeaders(login) });
   assert.deepEqual(me.json(), { email: 'baba@b.com', familyId: 1 });
 });
@@ -541,6 +596,7 @@ test('registration and retakes persist completion and parent goals per child wit
   });
   assert.equal(partner.statusCode, 200);
   const partnerHeaders = sessionHeaders(partner);
+  assert.equal((await acceptConsent(app, partnerHeaders)).statusCode, 204);
   assert.deepEqual((await app.inject({ url: '/api/children', headers: partnerHeaders })).json(), [older, younger]);
   const saved = await retake(partnerHeaders);
   assert.equal(saved.statusCode, 200);

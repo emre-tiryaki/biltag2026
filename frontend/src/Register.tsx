@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { apiRequest } from './api';
+import ConsentFields, { documentsChanged, useConsent } from './Consent';
 import Calendar, { today } from './quiz/Calendar';
 import Choice from './quiz/Choice';
 import DurationWheel from './quiz/DurationWheel';
@@ -41,6 +42,7 @@ export default function Register({ onSignedIn, onClose }: { onSignedIn: (email: 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
+  const consent = useConsent();
   // undefined = not answered yet
   const [family, setFamily] = useState<boolean>();
   const [birthDate, setBirthDate] = useState('');
@@ -136,7 +138,7 @@ export default function Register({ onSignedIn, onClose }: { onSignedIn: (email: 
       valid: family !== undefined,
       body: (
         <>
-          <p className="duo-muted ma-hint">{partnerNoun} kendi e-postasıyla giriş yapar, aynı çocukları ve verileri görür.</p>
+          <p className="duo-muted ma-hint">{partnerNoun} kendi hesabına giriş yapıp onay verdikten sonra çocukların bilgilerini görebilir.</p>
           <div className="ma-choices" role="group" aria-label="Hesap türü">
             <Choice selected={family === false} onClick={() => setFamily(false)}>👤 Sadece ben</Choice>
             <Choice selected={family === true} onClick={() => setFamily(true)}>👨‍👩‍👧 Aile hesabı</Choice>
@@ -306,7 +308,7 @@ export default function Register({ onSignedIn, onClose }: { onSignedIn: (email: 
       ),
     },
     {
-      title: 'Son adım: hesabını oluştur',
+      title: 'Hesap bilgilerin',
       valid: email !== '' && password.length >= 8 && password === confirm,
       body: (
         <>
@@ -331,10 +333,11 @@ export default function Register({ onSignedIn, onClose }: { onSignedIn: (email: 
     },
     ...(family
       ? [{
-          title: `Son olarak ${partnerOf} hesabı`,
+          title: `${partnerOf} hesap bilgileri`,
           valid: partner.email !== '' && !sameEmail && partner.password.length >= 8 && partner.password === partner.confirm,
           body: (
             <>
+              <p className="duo-muted ma-hint">{partnerNoun} şifresini kendisi belirler, giriş yaptıktan sonra kendi onayını verir.</p>
               <input className={`duo-input ma-gap${sameEmail ? ' duo-input--error' : ''}`} type="email" aria-label={`${partnerOf} e-postası`}
                 placeholder={`${partnerOf} e-postası`} required autoFocus autoComplete="off" aria-invalid={sameEmail}
                 value={partner.email} onChange={(e) => setPartner({ email: e.target.value })} />
@@ -350,14 +353,21 @@ export default function Register({ onSignedIn, onClose }: { onSignedIn: (email: 
           ),
         }]
       : []),
+    {
+      title: 'Kayıt onayı',
+      valid: !!consent.payload,
+      body: <ConsentFields form={consent} />,
+    },
   ];
 
   async function finish() {
+    if (!consent.payload) return 'Hesap oluşturmadan önce onayları tamamla.';
     const res = await apiRequest('/api/register', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         email, password, firstName, lastName, role, birthDate, interests, materials, dailyMinutes,
+        ...consent.payload,
         ...(family && { partner: { email: partner.email, password: partner.password, firstName: partner.firstName,
           lastName: partner.lastName, birthDate: partner.birthDate, interests: partner.interests } }),
         children: children.map(({ assessment, ...c }) => ({
@@ -367,6 +377,10 @@ export default function Register({ onSignedIn, onClose }: { onSignedIn: (email: 
         })),
       }),
     });
+    if (res.status === 412) {
+      consent.reload();
+      return documentsChanged;
+    }
     if (!res.ok) return errorText[res.status] ?? 'Bir şeyler ters gitti. Birazdan tekrar dener misin?';
     const data = await res.json();
     onSignedIn(data.email);

@@ -17,10 +17,11 @@ export function fakeDb() {
       else if (sql.startsWith('SELECT count(*)::int AS n FROM materials'))
         return { rows: [{ n: materials.filter((m) => params[0].includes(m.name)).length }] };
       else if (sql.includes('INSERT INTO users')) {
-        const [email, password_hash, first_name, last_name, birth_date, role, materials, family_id, daily_minutes] = params;
+        const [email, password_hash, first_name, last_name, birth_date, role, materials, family_id, daily_minutes, consent_version] = params;
         if (t.users.find((u) => u.email === email)) return { rows: [] };
         const id = t.users.length + 1;
-        t.users.push({ id, email, password_hash, first_name, last_name, birth_date, role, materials, family_id, daily_minutes });
+        t.users.push({ id, email, password_hash, first_name, last_name, birth_date, role, materials, family_id, daily_minutes,
+          consent_version, consent_at: consent_version === null ? null : new Date() });
         return { rows: [{ id }] };
       } else if (sql.startsWith('INSERT INTO user_interests')) {
         fkCheck(params[1]);
@@ -38,7 +39,9 @@ export function fakeDb() {
       } else if (sql.startsWith('DELETE FROM child_interests')) {
         t.childInterests = t.childInterests.filter((row) => row.child_id !== params[0]);
       } else if (sql.startsWith('SELECT id, password_hash')) {
-        return { rows: t.users.filter((u) => u.email === params[0]).map((u) => ({ id: u.id, passwordHash: u.password_hash })) };
+        return { rows: t.users.filter((u) => u.email === params[0]).map((u) => ({
+          id: u.id, passwordHash: u.password_hash, consentRequired: u.family_id !== null && u.consent_at === null,
+        })) };
       } else if (sql.includes('INSERT INTO auth_sessions')) {
         const [id, userId, maxAge] = params;
         t.sessions = t.sessions.filter((session) => session.expiresAt > Date.now());
@@ -46,7 +49,12 @@ export function fakeDb() {
       } else if (sql.includes('FROM auth_sessions s JOIN users')) {
         const session = t.sessions.find((session) => session.id === params[0] && session.expiresAt > Date.now());
         const user = t.users.find((user) => user.id === session?.userId);
-        return { rows: user ? [{ id: user.id, email: user.email, familyId: user.family_id ?? user.id }] : [] };
+        return { rows: user ? [{ id: user.id, email: user.email, familyId: user.family_id ?? user.id,
+          consentRequired: user.family_id !== null && user.consent_at === null }] : [] };
+      } else if (sql.startsWith('UPDATE users SET consent_at')) {
+        const [id, consent_version] = params;
+        const user = t.users.find((row) => row.id === id && row.family_id !== null && row.consent_at === null);
+        if (user) Object.assign(user, { consent_version, consent_at: new Date() });
       } else if (sql.startsWith('DELETE FROM auth_sessions WHERE id')) {
         t.sessions = t.sessions.filter((session) => session.id !== params[0]);
       } else if (sql.startsWith('SELECT id, name, birth_date')) {

@@ -87,6 +87,7 @@ after(async () => {
 });
 
 const apiHeaders = { 'x-biltag-request': '1' };
+const consent = { consent: true, termsAccepted: true, consentVersion: 'dev-1' };
 const sessionHeaders = (response) => ({ ...apiHeaders, cookie: response.headers['set-cookie'].split(';')[0] });
 
 let families = 0;
@@ -105,16 +106,21 @@ async function family(children) {
   const remoteAddress = `10.0.${Math.floor(families / 250)}.${families % 250}`;
   const res = await app.inject({
     method: 'POST', url: '/api/register', headers: apiHeaders, remoteAddress, payload: {
-      ...owner, role: 'anne', materials: ['Oyun hamuru'], dailyMinutes: 30, partner,
+      ...owner, ...consent, role: 'anne', materials: ['Oyun hamuru'], dailyMinutes: 30, partner,
       children: children.map((c) => ({ ...c, interests: c.interests.map(() => music) })),
     },
   });
   assert.equal(res.statusCode, 201, res.body);
   const login = await app.inject({ method: 'POST', url: '/api/login', headers: apiHeaders, remoteAddress, payload: { email: partner.email, password: parent.password } });
+  assert.equal(login.statusCode, 200, login.body);
+  const partnerHeaders = sessionHeaders(login);
+  assert.equal((await app.inject({ url: '/api/children', headers: partnerHeaders })).statusCode, 403);
+  const approved = await app.inject({ method: 'POST', url: '/api/consent', headers: partnerHeaders, payload: consent });
+  assert.equal(approved.statusCode, 204, approved.body);
   const ids = (await app.inject({ url: '/api/children', headers: sessionHeaders(res) })).json().map((c) => c.id);
   return {
     owner: sessionHeaders(res),
-    partner: sessionHeaders(login),
+    partner: partnerHeaders,
     ids,
   };
 }
