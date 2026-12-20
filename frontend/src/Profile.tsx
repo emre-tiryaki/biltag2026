@@ -12,6 +12,8 @@ export type ChildSummary = {
   age: number;
   assessmentCompleted: boolean;
   developmentGoals: string[];
+  // finished activities of this child per domain, most first; latest few with the parent's feedback
+  learned?: { domain: string; count: number; recent: { title: string; feedback: 'kolay' | 'uygun' | 'zor' }[] }[];
 };
 
 type Parent = {

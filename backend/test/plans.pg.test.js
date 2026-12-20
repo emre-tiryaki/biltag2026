@@ -319,6 +319,34 @@ test('more activities a day: same domain, never repeated that day, only after ra
   assert.equal(planned.feedback, 'uygun');
 });
 
+test('each child keeps its own record of finished activities per domain', { skip }, async () => {
+  setToday('2026-12-19');
+  const { owner, partner, ids: [a, b] } = await family([child({ developmentGoals: [LANG] }), child({ developmentGoals: [LANG] })]);
+  const learned = async (headers) => (await app.inject({ url: '/api/children', headers })).json().map((c) => c.learned);
+  replyWith(days(...Array(7).fill([LANG, 3])));
+  await getPlan(owner, a);
+  await getPlan(owner, b);
+  const first = (await open(owner, a, '2026-12-19')).json();
+  assert.deepEqual(await learned(owner), [[], []], 'an opened but unrated activity is not finished');
+  await rate(owner, a, '2026-12-19', 'uygun');
+  const second = (await next(owner, a, '2026-12-19')).json();
+  await rate(owner, a, '2026-12-19', 'kolay');
+  setToday('2026-12-20');
+  const third = (await open(owner, a, '2026-12-20')).json();
+  await rate(owner, a, '2026-12-20', 'zor');
+  const done = (day, feedback) => ({ title: day.activity.title, feedback });
+  const expected = first.domain === third.domain
+    ? [{ domain: first.domain, count: 3, recent: [done(third, 'zor'), done(second, 'kolay'), done(first, 'uygun')] }]
+    : [
+      { domain: first.domain, count: 2, recent: [done(second, 'kolay'), done(first, 'uygun')] },
+      { domain: third.domain, count: 1, recent: [done(third, 'zor')] },
+    ];
+  assert.deepEqual(await learned(partner), [expected, []], 'saved, newest first, and only for that child');
+
+  setToday('2026-12-27');
+  assert.deepEqual((await learned(owner))[0], expected, 'kept after the week ends');
+});
+
 test('disability: only explicitly suitable activities, with the adaptation note', { skip }, async () => {
   setToday('2026-12-19');
   const { owner, ids: [id] } = await family([child({ name: 'Ela', disability: 'İşitme' })]);

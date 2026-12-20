@@ -1,13 +1,15 @@
 import { useEffect, useState } from 'react';
 import type { apiRequest } from './api';
 import AppHeader from './AppHeader';
-import { assessmentSteps, type AssessmentDraft } from './DevelopmentAssessment';
+import { assessmentSteps, DEVELOPMENT_GOALS, type AssessmentDraft } from './DevelopmentAssessment';
 import QuizShell from './quiz/QuizShell';
 import { useQuiz } from './quiz/useQuiz';
 import WeeklyPlan from './WeeklyPlan';
 import Profile, { type ChildSummary } from './Profile';
 
 const childName = (child: ChildSummary) => child.name ?? 'Çocuğunuz';
+const iconOf = (domain: string) => DEVELOPMENT_GOALS.find((goal) => goal.name === domain)?.icon ?? '⭐';
+const FEEDBACK = { kolay: '😎 Kolay geldi', uygun: '👍 Tam kararında', zor: '😅 Zor geldi' };
 
 export default function Dashboard({ request, email, onLogout, logoutPending, logoutError }: {
   request: typeof apiRequest; email: string; onLogout: () => void; logoutPending: boolean; logoutError: string;
@@ -33,7 +35,7 @@ export default function Dashboard({ request, email, onLogout, logoutPending, log
   }, [request, attempt]);
 
   function updateChild(saved: ChildSummary) {
-    setChildren((profiles) => profiles?.map((child) => child.id === saved.id ? saved : child));
+    setChildren((profiles) => profiles?.map((child) => child.id === saved.id ? { ...child, ...saved } : child));
   }
 
   if (profileOpen) return (
@@ -45,7 +47,10 @@ export default function Dashboard({ request, email, onLogout, logoutPending, log
   );
 
   if (planChild) return (
-    <WeeklyPlan request={request} childId={planChild.id} name={childName(planChild)} onClose={() => setPlanChild(undefined)} />
+    <WeeklyPlan request={request} childId={planChild.id} name={childName(planChild)} onClose={() => {
+      setPlanChild(undefined);
+      setAttempt((value) => value + 1);
+    }} />
   );
 
   if (activeChild) return (
@@ -95,6 +100,31 @@ export default function Dashboard({ request, email, onLogout, logoutPending, log
               <p className="duo-muted ma-goal-empty">
                 {child.assessmentCompleted ? 'Henüz hedef seçilmedi.' : 'Testi çöz, hedefleri birlikte belirleyelim!'}
               </p>
+            )}
+            {child.assessmentCompleted && (
+              <>
+                <h3 className="ma-section-label">Neler öğrendi?</h3>
+                {child.learned?.length ? (
+                  <ul className="ma-learned">
+                    {child.learned.map(({ domain, count, recent }) => (
+                      <li key={domain} className="ma-learned__item">
+                        <span className="ma-learned__icon" aria-hidden="true">{iconOf(domain)}</span>
+                        <div>
+                          <strong>{domain}</strong>
+                          <span className="duo-muted"> · {count} etkinlik</span>
+                          <ul className="ma-learned__recent">
+                            {recent.map((activity) => (
+                              <li key={activity.title}>{activity.title} <span className="ma-learned__feedback">{FEEDBACK[activity.feedback]}</span></li>
+                            ))}
+                          </ul>
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="duo-muted ma-goal-empty">İlk etkinliği bitirince öğrendikleri burada görünecek.</p>
+                )}
+              </>
             )}
             {child.assessmentCompleted && (
               <button className="duo-btn duo-btn--primary duo-btn--block" onClick={() => setPlanChild(child)}>

@@ -84,6 +84,25 @@ export async function findPlanCovering(q, childId, date) {
   return { id: plan.id, startDate: plan.start_date, days: rows.map(toDay) };
 }
 
+// Every finished activity of these children, newest first: current ones once rated, then the
+// day's earlier ones in reverse order.
+export async function finishedActivities(q, childIds) {
+  const { rows } = await q.query(
+    `SELECT p.child_id, a.domain, a.title, f.feedback
+     FROM weekly_plans p
+     JOIN (
+       SELECT plan_id, date, activity_id, feedback, id AS ord FROM plan_day_activities
+       UNION ALL
+       SELECT plan_id, date, activity_id, feedback, 2147483647 FROM plan_days WHERE feedback IS NOT NULL
+     ) f ON f.plan_id = p.id
+     JOIN activities a ON a.id = f.activity_id
+     WHERE p.child_id = ANY($1::int[])
+     ORDER BY f.date DESC, f.ord DESC`,
+    [childIds],
+  );
+  return rows;
+}
+
 // Inserts the plan and its days unless one already starts that day (a concurrent request won).
 export async function insertPlan(q, { childId, startDate, days }) {
   const { rows } = await q.query(

@@ -390,6 +390,17 @@ body {
   background: var(--duo-green-bg); border: 2px solid var(--duo-green-light); border-radius: 999px;
 }
 .ma-goal-empty { margin: 0 0 16px; }
+.ma-learned { display: grid; gap: 12px; list-style: none; padding: 0; margin: 0 0 16px; }
+.ma-learned__item {
+  display: flex; gap: 12px; align-items: flex-start; padding: 12px;
+  border: 2px solid var(--duo-border); border-radius: var(--duo-radius);
+}
+.ma-learned__icon {
+  display: grid; place-items: center; width: 44px; height: 44px; flex: none; font-size: 22px;
+  background: var(--duo-green-bg); border: 2px solid var(--duo-green-light); border-radius: 999px;
+}
+.ma-learned__recent { margin: 4px 0 0; padding-left: 18px; font-size: 15px; }
+.ma-learned__feedback { color: var(--duo-text-muted); white-space: nowrap; }
 
 /* birth date calendar */
 .ma-cal { padding: 16px; }
