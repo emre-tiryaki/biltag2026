@@ -371,7 +371,6 @@ test('activity choice: hard rules, then not done, nearest difficulty, interests;
   // dil-top (no ball at home) is never chosen; dil-buyuk (age 5+) loses to activities that fit the age
   assert.equal(await title('2026-12-19'), 'dil-muzik'); // difficulty 3 and matches interest
   assert.equal(await title('2026-12-19', partner), 'dil-muzik', 'same day, same activity');
-  assert.equal((await open(owner, id, '2026-12-20')).statusCode, 400, 'future day');
 
   setToday('2026-12-25');
   const both = await Promise.all([open(owner, id, '2026-12-21'), open(partner, id, '2026-12-21')]);
@@ -397,7 +396,7 @@ test('more activities a day: same domain, never repeated that day, only after ra
   assert.equal((await next(owner, id, '2026-12-19')).statusCode, 409, 'not opened yet');
   await open(owner, id, '2026-12-19'); // dil-muzik
   assert.equal((await next(owner, id, '2026-12-19')).statusCode, 409, 'not rated yet');
-  assert.equal((await next(owner, id, '2026-12-20')).statusCode, 400, 'future day');
+  assert.equal((await next(owner, id, '2026-12-20')).statusCode, 409, 'future day not opened yet');
   await rate(owner, id, '2026-12-19', 'uygun');
 
   const both = await Promise.all([next(owner, id, '2026-12-19'), next(partner, id, '2026-12-19')]);
@@ -615,11 +614,8 @@ test('a plan holds only topics; the activity is chosen when its day is opened, f
   )).rows.map((r) => r.date);
   assert.deepEqual(await pinned(), []);
 
-  // future days stay topic-only: they cannot be opened or rated
-  for (const date of ['2026-12-20', '2026-12-25']) {
-    assert.equal((await open(partner, id, date)).statusCode, 400);
-    assert.equal((await rate(owner, id, date, 'uygun')).statusCode, 409);
-  }
+  // unopened future days stay topic-only: they cannot be rated
+  for (const date of ['2026-12-20', '2026-12-25']) assert.equal((await rate(owner, id, date, 'uygun')).statusCode, 409);
   assert.deepEqual(await pinned(), []);
 
   // chosen from what the home has on the day: a ball bought after planning counts
@@ -717,4 +713,17 @@ test('worksheet: offered only with a printer, generated per family, or swapped f
   assert.equal(status, 429);
   await pool.query('UPDATE users SET materials = $2 WHERE id = (SELECT user_id FROM children WHERE id = $1)', [other.ids[0], ['Yazıcı']]);
   assert.equal((await create(other.owner, { activityId: printableId, difficulty: 2 }, other.ids[0])).statusCode, 200);
+
+test('future days of the plan can be done early: opened, rated and continued', { skip }, async () => {
+  setToday('2026-12-19');
+  const { owner, partner, ids: [id] } = await family([child({ interests: ['Müzik'], developmentGoals: [LANG] })]);
+  replyWith(days([LANG, 3], [COG, 1], [LANG, 3], [GROSS, 2], [LANG, 3], [COG, 1], [LANG, 2]));
+  await getPlan(owner, id);
+  const future = await open(owner, id, '2026-12-25');
+  assert.equal(future.statusCode, 200, future.body);
+  assert.equal(future.json().activity.title, 'dil-muzik');
+  assert.equal((await open(partner, id, '2026-12-25')).json().activity.title, 'dil-muzik', 'pinned like any day');
+  assert.equal((await rate(owner, id, '2026-12-25', 'kolay')).statusCode, 200);
+  assert.equal((await next(owner, id, '2026-12-25')).json().activity.title, 'dil-hamur');
+  assert.equal((await open(owner, id, '2026-12-26')).statusCode, 404, 'outside the plan');
 });

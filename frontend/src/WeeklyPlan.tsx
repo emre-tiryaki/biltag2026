@@ -176,9 +176,8 @@ export default function WeeklyPlan({ request, childId, name, onClose }: {
 
         <ol className="ma-path">
           {plan.days.map((day, i) => {
-            const locked = day.date > today;
             const isToday = day.date === today;
-            const state = day.feedback ? 'done' : locked ? 'locked' : 'open';
+            const state = day.feedback ? 'done' : 'open';
             const finished = finishedCount(day);
             return (
               <li key={day.date} className="ma-path__step" style={{ transform: `translateX(${PATH_OFFSETS[i % PATH_OFFSETS.length]}px)` }}>
@@ -188,17 +187,17 @@ export default function WeeklyPlan({ request, childId, name, onClose }: {
                     <span key={k} className={`ma-branch ma-branch--${k % 2 ? 'right' : 'left'}`}
                       style={{ '--level': Math.floor(k / 2) } as React.CSSProperties} aria-hidden="true" />
                   ))}
-                  <button type="button" className={`ma-path__node ma-path__node--${state}`} disabled={locked}
-                    aria-label={`${weekday(day.date)}, ${day.domain}${locked ? ', kilitli' : day.feedback ? ', tamamlandı' : ''}${finished ? `, ${finished} etkinlik bitti` : ''}`}
+                  <button type="button" className={`ma-path__node ma-path__node--${state}`}
+                    aria-label={`${weekday(day.date)}, ${day.domain}${day.feedback ? ', tamamlandı' : ''}${finished ? `, ${finished} etkinlik bitti` : ''}`}
                     onClick={() => start(day)}>
-                    <span aria-hidden="true">{state === 'done' ? '✓' : locked ? '🔒' : iconOf(day.domain)}</span>
+                    <span aria-hidden="true">{state === 'done' ? '✓' : iconOf(day.domain)}</span>
                   </button>
                 </div>
                 <span className={`ma-path__label${isToday ? ' ma-path__label--today' : ''}`}>
                   {isToday ? 'Bugün' : weekday(day.date)}
                   <small>{day.domain}</small>
                 </span>
-                {day.feedback && !locked && (
+                {day.feedback && (
                   <button type="button" className="duo-btn duo-btn--ghost ma-path__more" onClick={() => more(day)}>
                     + Bir etkinlik daha
                   </button>

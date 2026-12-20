@@ -1,6 +1,6 @@
 import { withTransaction } from '../../db/transaction.js';
 import { addDays, ageOn } from '../../shared/dates.js';
-import { AppError, badRequest, conflict, notFound } from '../../shared/errors.js';
+import { AppError, conflict, notFound } from '../../shared/errors.js';
 import * as children from '../children/repository.js';
 import { DEVELOPMENT_GOALS } from '../development/domain.js';
 import { draftPlan } from './planner.js';
@@ -44,10 +44,9 @@ export async function currentPlan({ db, childId, familyId, today, checkIn, ask, 
   return plans.findPlanCovering(db, childId, today);
 }
 
-// Pins an activity to a past or present day on first open and returns the day.
+// Pins an activity to a day of the plan on first open and returns the day. Future days may be done early.
 export async function openDay({ db, childId, familyId, today, date }) {
   const child = await childInFamily(db, childId, familyId);
-  if (date > today) throw badRequest('Future days cannot be opened');
   const day = await plans.findDay(db, childId, date);
   if (!day) throw notFound('No plan for this day');
   if (day.activity) return dayView(day);
@@ -63,7 +62,6 @@ export async function openDay({ db, childId, familyId, today, date }) {
 // After the current activity is rated, swaps in another one of the day's domain not done that day.
 export async function nextActivity({ db, childId, familyId, today, date }) {
   const child = await childInFamily(db, childId, familyId);
-  if (date > today) throw badRequest('Future days cannot be opened');
   const day = await plans.findDay(db, childId, date);
   if (!day) throw notFound('No plan for this day');
   if (!day.feedback) throw conflict('Rate the current activity first');

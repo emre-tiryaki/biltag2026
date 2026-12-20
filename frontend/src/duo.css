@@ -461,7 +461,6 @@ body {
 .ma-path__node:active:not(:disabled) { transform: translateY(6px); box-shadow: none; }
 .ma-path__node:focus-visible { outline: 3px solid var(--duo-blue-light); outline-offset: 4px; }
 .ma-path__node--done { --bg: var(--duo-gold); --shadow: var(--duo-gold-shadow); }
-.ma-path__node--locked { --bg: var(--duo-border); --shadow: var(--duo-disabled); font-size: 24px; cursor: default; }
 .ma-path__label { display: flex; flex-direction: column; font-weight: 800; text-transform: capitalize; color: var(--duo-text); }
 .ma-path__label small { font-size: 13px; color: var(--duo-text-muted); text-transform: none; }
 .ma-path__label--today { color: var(--duo-green-shadow); }
