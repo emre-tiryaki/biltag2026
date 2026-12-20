@@ -29,13 +29,17 @@
   --duo-surface: #f7f7f7;      /* polar */
   --duo-bg: #ffffff;           /* snow */
 
-  --duo-font: 'Nunito', 'DIN Next Rounded', system-ui, sans-serif;
+  /* Noto Color Emoji is loaded as a web font so emojis look the same in every browser and OS. */
+  --duo-font: 'Nunito', 'Noto Color Emoji', 'DIN Next Rounded', system-ui, sans-serif;
   --duo-radius: 16px;
   --duo-radius-sm: 12px;
   --duo-lip: 4px;
 }
 
 *, *::before, *::after { box-sizing: border-box; }
+
+/* Form controls don't inherit the page font by default; without this their emojis use the OS font. */
+input, select, textarea, button { font-family: inherit; }
 
 body {
   margin: 0;
