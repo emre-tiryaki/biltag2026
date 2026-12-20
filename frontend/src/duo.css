@@ -209,6 +209,7 @@ body {
 .ma-profile {
   --profile-blue-ink: #18549c;
   --profile-green-ink: #244400;
+  --profile-on-green: #244400; /* primary button label; dark ink keeps contrast on feather green */
   --profile-red-ink: #8b2424;
   min-height: 0; max-width: 528px; padding-block: 16px 48px; gap: 24px;
   justify-content: flex-start; text-align: left;
@@ -279,7 +280,7 @@ body {
 .ma-profile-interests input {
   flex: none; width: 16px; height: 16px; margin: 0 0 0 auto; accent-color: var(--duo-blue-dark);
 }
-.ma-profile .duo-btn--primary:not(:disabled) { --fg: var(--profile-green-ink); }
+.ma-profile .duo-btn--primary:not(:disabled) { --fg: var(--profile-on-green); }
 .ma-profile .duo-btn--ghost:not(:disabled) { --fg: var(--profile-blue-ink); }
 .ma-profile-feedback {
   margin: 0 0 16px; padding: 12px 16px; border-radius: var(--duo-radius-sm);
@@ -554,6 +555,7 @@ body {
   --profile-blue-ink: var(--duo-blue-light);
   --profile-green-ink: var(--duo-green-light);
   --profile-red-ink: #ff9b9b;
+  --profile-on-green: var(--duo-bg); /* green-light ink would vanish on the green button */
 }
 [data-theme='dark'] .duo-feedback--correct { color: var(--duo-green); }
 [data-theme='dark'] .duo-feedback--wrong   { color: var(--duo-red); }
