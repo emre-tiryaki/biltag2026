@@ -28,6 +28,8 @@ erDiagram
         TEXT last_name "Soyad"
         TEXT_ARRAY materials "Evde bulunan materyaller"
         SMALLINT daily_minutes "Tüm çocuklara günde ayrılabilecek toplam dakika"
+        TIMESTAMPTZ consent_at "Açık rıza ve kullanım koşulları onay zamanı"
+        TEXT consent_version "Onaylanan metinlerin sürümü"
         TIMESTAMPTZ created_at "Kayıt zamanı, varsayılan now()"
     }
     auth_sessions {
@@ -124,6 +126,7 @@ Profil güncellemeleri mevcut `users`, `children`, `user_interests` ve `child_in
 | `last_name` | `TEXT` | — | Soyad. `first_name` ile aynı kurallar. |
 | `materials` | `TEXT[]` | `NOT NULL`, varsayılan `'{}'` | Evde bulunan materyaller (ör. `Oyun hamuru`, `Yapboz`). Seçenekler `materials` tablosundan gelir; burada adları saklanır. En fazla 30 öğe, her biri en fazla 50 karakter. Boş olabilir. |
 | `daily_minutes` | `SMALLINT` | `CHECK (daily_minutes BETWEEN 0 AND 1440)` | Tüm çocuklara günde ayrılabilecek toplam dakika. Hesabı açan ebeveynin satırına yazılır. Eski hesaplarda ve ikinci ebeveynin satırında `NULL` kalır. |
+| `consent_at`, `consent_version` | `TIMESTAMPTZ`, `TEXT` | Birlikte `NULL` veya birlikte dolu | Açık rıza ve kullanım koşulları onayının sunucu zamanı ve metin sürümü. Ana ebeveyn için kayıtta, ikinci ebeveyn için kendi oturumundan onay verdiğinde yazılır. Geçmiş hesaplara onay atanmaz. |
 | `birth_date` | `DATE` | — | Ebeveynin doğum tarihi (`YYYY-MM-DD`). API'de zorunlu. Ebeveyn 18–100 yaş arasında olmalıdır. Bu alan eklenmeden önce açılmış hesaplar için `NULL` olabilir. |
 | `role` | `TEXT` | `CHECK (role IN ('anne', 'baba'))` | Ebeveynin anne mi baba mı olduğu; cinsiyeti de bundan çıkar. API'de zorunlu. Aile hesabında ikinci ebeveyne otomatik olarak diğer rol verilir. Bu alan eklenmeden önce açılmış hesaplar için `NULL` olabilir. |
 | `family_id` | `INT` | FK `users(id)` `ON DELETE CASCADE` | Aile hesabında ikinci ebeveynin satırında dolu olur ve hesabı açan ebeveyni gösterir. Çocuklar hesabı açanın `id`'sine bağlıdır; ikinci ebeveyn aynı çocukları `family_id` üzerinden görür. Hesabı açan ebeveyn ve tek hesaplarda `NULL`. İkinci ebeveynin `materials` alanı boş kalır; evdeki materyaller hesabı açanın satırındadır. |
@@ -257,7 +260,8 @@ Birincil anahtar `(child_id, interest_id)`.
 | `GET /api/materials` | `SELECT id, name, icon FROM materials ORDER BY id` | Kimlik doğrulama gerektirmez; kayıt ekranı açılırken çağrılır. |
 | `POST /api/register` | Aynı transaction içinde `users`, `user_interests`, `children`, `child_interests` ve `auth_sessions` kayıtlarını ekler | E-posta zaten varsa `409`. Olmayan bir ilgi alanı id'si foreign key hatası verir (`23503`), transaction geri alınır ve API `400` döner. |
 | `POST /api/login` | E-posta ile `users` satırını okur, parola doğrulandıktan sonra `auth_sessions` kaydını ekler | Hash `bcrypt.compare` ile doğrulanır. Hatalıysa `401`. Başarıda `HttpOnly` oturum çerezi ayarlanır. |
-| `GET /api/me` | `auth_sessions` ile `users` join'i | Geçerli oturumun `email` ve `familyId` değerlerini döndürür. |
+| `GET /api/me` | `auth_sessions` ile `users` join'i | Geçerli oturumun `email` ve `familyId` değerlerini döndürür. Onayı eksik ikinci ebeveyne `email` ve `consentRequired: true` döner. |
+| `POST /api/consent` | Giriş yapan ikinci ebeveynin `users` satırındaki onay alanlarını günceller | İlk onayı sunucu zamanıyla yazar. Onay tamamlanana kadar aile verisi uçları `403` döner. |
 | `POST /api/logout` | Oturum kimliğiyle `DELETE FROM auth_sessions` | Oturum çerezini temizler ve `204` döndürür. |
 | `POST /api/development-assessment/preview` | — | `answers` tam 12 öğe içerir. Kabul edilen değerler `0`, `1`, `2` ve `null`. Yanıt yalnızca öneri durumlarını içerir. |
 | `GET /api/children` | Oturumdaki ebeveynin ailesine ait çocukları okur | Her çocuk için yaş, test durumu ve onaylanan hedefler döner. |
@@ -280,6 +284,9 @@ Birincil anahtar `(child_id, interest_id)`.
   "interests": [1, 4],
   "materials": ["Oyun hamuru", "Yapboz"],
   "dailyMinutes": 30,
+  "consent": true,
+  "termsAccepted": true,
+  "consentVersion": "dev-1",
   "partner": {
     "email": "mehmet@ornek.com", "password": "en-az-8-karakter",
     "firstName": "Mehmet", "lastName": "Yılmaz", "birthDate": "1988-07-01", "interests": [2, 3]
@@ -293,6 +300,8 @@ Birincil anahtar `(child_id, interest_id)`.
 `partner` isteğe bağlıdır (aile hesabı). Gelirse aynı transaction içinde `family_id` hesabı açan kullanıcı olan ikinci bir `users` satırı ve onun `user_interests` satırları eklenir. Ad, soyad, doğum tarihi ve ilgi alanları ana kullanıcıyla aynı kurallarla zorunludur; rol otomatik olarak diğer roldür. E-postası ana e-postayla aynıysa `400`, zaten kayıtlıysa `409` döner ve hiçbir satır kalmaz.
 
 `dailyMinutes` kayıt isteğinin kökünde zorunludur. Tüm çocuklar için toplam süreyi belirtir ve 0 ile 1440 arasında bir tam sayı olmalıdır.
+
+Kayıt için `consent` ve `termsAccepted` değerleri `true` olmalıdır. `consentVersion`, `GET /api/consent` yanıtındaki sürümle eşleşmelidir. İkinci ebeveyn aynı alanları kendi oturumundan `POST /api/consent` isteğiyle gönderir.
 
 Kayıt isteği 0–18 yaşındaki tüm çocuklar için `developmentAnswers` alanını içerebilir. Önceki kayıt istemcileri bu alan olmadan çalışmaya devam eder. Bir alanda cevaplardan biri `null` ise alan puanı da `null` saklanır. Diğer cevap 2 ise sonuç `provisional`, aksi durumda `observe` olur. Puanlar ve ham cevaplar profil API yanıtında yer almaz.
 

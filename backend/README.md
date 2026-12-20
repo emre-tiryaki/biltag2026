@@ -40,12 +40,17 @@ Modüller: `auth` (kayıt, giriş, oturum doğrulama, çıkış), `catalog` (ilg
 
 ## Oturum (`auth`)
 
-- `POST /api/register` ve `POST /api/login` `{ email }` döndürür ve 24 saatlik `biltag_session` çerezini ayarlar. Giriş gövdesi `{ email, password }` biçimindedir.
-- `GET /api/me` geçerli oturum için `{ email, familyId }` döndürür. Oturum yoksa, süresi dolduysa veya kullanıcı silindiyse `401` döner.
+- `GET /api/consent` aydınlatma metnini, kullanım koşullarını, açık rıza metnini ve üçünün ortak `version` değerini döndürür.
+- `POST /api/register` gövdesinde `consent: true`, `termsAccepted: true` ve güncel `consentVersion` zorunludur. Başarıda `{ email }` döner ve 24 saatlik `biltag_session` çerezi ayarlanır. Eski sürüm gönderilirse `412` döner.
+- `POST /api/login` gövdesi `{ email, password }` biçimindedir. Başarıda `{ email }` döner ve oturum çerezi ayarlanır. Onayı eksik ikinci ebeveyne `{ email, consentRequired: true }` döner.
+- `GET /api/me` geçerli oturum için `{ email, familyId }` döndürür. Onayı eksik ikinci ebeveyne `{ email, consentRequired: true }` döner ve aile verisi uçları `403` verir. Oturum yoksa, süresi dolduysa veya kullanıcı silindiyse `401` döner.
+- `POST /api/consent` ikinci ebeveynin oturumunda aynı üç onay alanını alır ve `204` döner. Tekrar gönderim ilk onay kaydını değiştirmez.
 - `POST /api/logout` geçerli oturumu PostgreSQL'den siler, çerezin süresini bitirir ve `204` döndürür. Oturum süresi geçmişse de çerezi temizler.
 - Kayıt, giriş, çıkış ve oturum gerektiren yazma istekleri aynı origin üzerinden `X-Biltag-Request: 1` başlığıyla gönderilir. Bu başlık, CORS erişimi verilmeyen origin'lerden gelen tarayıcı isteklerine karşı `SameSite=Strict` çerezini tamamlar.
 
 PostgreSQL'de tutulan oturum kaydı, çıkışın tüm backend örneklerinde geçerli olmasını sağlar. JWT oturum kimliğini taşır. Güncel kullanıcı ve aile bilgisi her korumalı istekte veritabanından okunur. Çerez `HttpOnly` ve `Path=/api` niteliklerini taşır. `NODE_ENV=production` çerezi `Secure` yapar. Diğer HTTPS kurulumlarında `SESSION_COOKIE_SECURE=true` ayarlayın. HTTP üzerinden yerel geliştirme varsayılan olarak desteklenir.
+
+Üretimde `CONSENT_CONTROLLER_NAME`, `CONSENT_CONTROLLER_CONTACT` ve `CONSENT_DOCUMENT_VERSION` zorunludur. Yayından önce `src/modules/auth/consent.js` içindeki taslak metinleri gerçek veri işleme ve aktarım koşullarına göre gözden geçirin. Metinler veya veri sorumlusu bilgileri değiştiğinde sürümü güncelleyin ve önceki sürümün metinlerini arşivleyin.
 
 ## Profil (`profile`)
 

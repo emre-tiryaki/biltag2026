@@ -22,7 +22,7 @@ async function sessionId(req) {
 }
 
 // Use the current database identity for every signed-in request, including /me.
-export async function authenticate(req, reply) {
+export async function readSession(req, reply) {
   reply.header('Cache-Control', 'no-store');
   const id = await sessionId(req);
   const user = id && await findSessionUser(req.server.db, id);
@@ -31,12 +31,17 @@ export async function authenticate(req, reply) {
   req.user = user;
 }
 
+export async function authenticate(req, reply) {
+  await readSession(req, reply);
+  if (req.user.consentRequired) throw new AppError(403, 'Partner consent is required');
+}
+
 export async function startSession(req, reply, createSession) {
   const session = { id: randomUUID(), maxAge: SESSION_MAX_AGE };
   const token = await reply.jwtSign({ jti: session.id });
-  const email = await createSession(session);
+  const identity = await createSession(session);
   reply.setCookie(SESSION_COOKIE, token, { ...req.server.sessionCookieOptions, maxAge: SESSION_MAX_AGE });
-  return { email };
+  return identity;
 }
 
 export async function endSession(req, reply) {

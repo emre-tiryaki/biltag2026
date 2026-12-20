@@ -15,7 +15,7 @@ const DUMMY_HASH = bcrypt.hashSync('timing-dummy', BCRYPT_ROUNDS);
 export const hashPassword = (password) => bcrypt.hash(password, BCRYPT_ROUNDS);
 
 // Returns the new user's id, or undefined when the email is taken.
-export async function createParent(tx, parent, { passwordHash, role, materials, familyId, dailyMinutes = null }) {
+export async function createParent(tx, parent, { passwordHash, role, materials, familyId, dailyMinutes = null, consentVersion = null }) {
   const id = await users.insert(tx, {
     email: parent.email.toLowerCase(),
     passwordHash,
@@ -26,6 +26,7 @@ export async function createParent(tx, parent, { passwordHash, role, materials, 
     materials,
     familyId,
     dailyMinutes,
+    consentVersion,
   });
   if (id) await users.addInterests(tx, id, parent.interests);
   return id;
@@ -47,7 +48,9 @@ export async function registerFamily(db, body, today, session) {
 
   try {
     await withTransaction(db, async (tx) => {
-      const ownerId = await createParent(tx, body, { passwordHash: hash, role, materials, familyId: null, dailyMinutes });
+      const ownerId = await createParent(tx, body, {
+        passwordHash: hash, role, materials, familyId: null, dailyMinutes, consentVersion: body.consentVersion,
+      });
       if (!ownerId) throw conflict('Email already registered');
       if (partner) {
         // home materials live on the owner row only; shortcut: partner always gets the other role, add partner.role if same-role parents must be supported
@@ -70,7 +73,7 @@ export async function registerFamily(db, body, today, session) {
       }
       await users.insertSession(tx, ownerId, session);
     });
-    return email;
+    return { email };
   } catch (err) {
     if (err.code === FK_VIOLATION) throw badRequest('Unknown interest');
     throw err;
@@ -83,5 +86,5 @@ export async function login(db, { email, password }, session) {
   const valid = await bcrypt.compare(password, user?.passwordHash ?? DUMMY_HASH);
   if (!user || !valid) throw unauthorized('Invalid email or password');
   await users.insertSession(db, user.id, session);
-  return normalized;
+  return { email: normalized, ...(user.consentRequired && { consentRequired: true }) };
 }
